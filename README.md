@@ -106,8 +106,25 @@ loss = self.criterion(logits, labels)
 | Device | auto: CUDA 사용 가능 시 CUDA, 아니면 CPU |
 
 로컬 검증 환경은 Python 3.10, torch 2.3.1, torchvision 0.18.1입니다.
-새 환경에서는 `requirements.txt`의 의존성을 설치하고 torch/torchvision의 CPU/CUDA 조합을 맞춥니다.
-JSON config보다 CLI override가 우선입니다. 경로는 명령 실행 directory 기준입니다.
+새 환경에서는 `python -m pip install -r requirements.txt`로 공통 의존성을 설치합니다.
+torch 2.3.1 / torchvision 0.18.1과 NumPy, Pillow, matplotlib 버전을 고정했습니다.
+모든 branch에서 Python 3.10과 같은 requirements를 사용하고, CPU/CUDA wheel은 실행 장비에 맞춥니다.
+모델 전용 추가 의존성이 필요하면 해당 branch에서 별도 requirements 파일에 명시하고 공통 파일은 유지합니다.
+실제로 사용한 라이브러리 버전, device, GPU, CUDA/cuDNN, CPU thread 수는 `config.json`에 기록됩니다.
+VESSL/Linux에서도 notebook 대신 repository root에서 독립 가상환경으로 실행할 수 있습니다:
+
+```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+기존 시스템 환경의 `pip check`에는 학습과 무관한 `pygobject`의 `pycairo` 누락이 있습니다.
+위 가상환경은 시스템 패키지를 상속하지 않으며, 공통 학습 의존성만 설치합니다.
+JSON config보다 CLI override가 우선입니다. 데이터·출력 경로는 명령 실행 directory 기준입니다.
+CLI는 `output_dir`를 결과 root로 사용하며, `outputs/<model_name>/<experiment_id>/`를 자동 생성합니다.
+실험 ID 기본값은 UTC 시간 + 무작위 suffix입니다. `--experiment-id`로 지정한 기존 실험은 덮어쓰지 않습니다.
+현재 VESSL checkout은 `/root/ai_intro_cv1`, 데이터는 `/root/dataset`이므로 `--data-root ../dataset`을 사용합니다.
 
 `configs/default.json`의 기본 factory는 `team_backbones.resnet18:create_backbone`입니다.
 **이 모듈은 모델 담당자가 제공해야 하며, 현재 구현에 ResNet-18은 포함되지 않습니다.**
@@ -118,19 +135,20 @@ factory는 `pretrained=True`를 받아 ImageNet pretrained weight를 로딩하�
 팀 모델 추가 후:
 
 ```bash
-python -m animal_training train --config configs/default.json
+python -m animal_training train --config configs/default.json --data-root ../dataset
 
 python -m animal_training train \
   --backbone team_backbones.my_model:create_backbone \
   --backbone-kwargs '{"pretrained": true}' \
+  --data-root ../dataset --model-name my_model \
   --batch-size 16 --epochs 20 --learning-rate 0.0001 \
-  --output-dir runs/my_model
+  --output-dir outputs
 
 # 저장된 설정과 동일한 factory/전처리를 사용해 최종 test 재평가
 python -m animal_training evaluate \
-  --config runs/my_model/config.json \
-  --checkpoint runs/my_model/best.pt \
-  --output-dir runs/my_model/re_evaluation
+  --config outputs/my_model/<experiment_id>/config.json \
+  --checkpoint outputs/my_model/<experiment_id>/best_model.pt \
+  --output-dir outputs --experiment-id re_evaluation
 ```
 
 `input_size: null`은 모델이 제공하는 input size를 그대로 사용한다는 의미입니다.
@@ -311,18 +329,55 @@ CLI `train`은 그 뒤에 test를 **최종 1회** 평가합니다.
 기본 선택은 macro F1이며 `--selection-metric accuracy` 또는 `weighted_f1`도 지원합니다.
 동률이면 먼저 저장된 epoch를 유지합니다.
 
-출력 directory:
+모든 branch에서 동일한 출력 directory와 파일 형식을 사용합니다:
 
 ```text
-config.json          # effective config, including CLI overrides
-preprocessing.json   # effective transforms metadata
-data_summary.json    # split sizes / class counts
-history.json         # epoch-wise train and validation metrics
-best.pt              # highest validation metric
-last.pt              # last epoch
-test_metrics.json    # best checkpoint's final test metrics
-smoke_report.json    # smoke command only
+outputs/<model_name>/<experiment_id>/
+├── config.json          # CLI overrides, actual preprocessing/transforms, environment, Git, split hashes
+├── metrics.csv          # epoch metrics, learning rate, elapsed time
+├── summary.json         # shared flat performance/resource keys; unavailable values = null
+├── best_model.pt        # best validation checkpoint (alias of existing best.pt)
+├── best.pt / last.pt    # existing checkpoint names preserved
+├── history.json         # detailed epoch train/validation metrics
+├── test_metrics.json    # final test metrics, class-wise metrics, confusion matrix
+├── class_metrics.csv    # class, precision, recall, f1, support (test)
+├── learning_curves.png  # loss / accuracy / validation macro F1
+├── class_f1.png
+├── confusion_matrix.png
+├── class_distribution.png
+├── misclassified_examples/
+│   ├── example_000.png  # GT, prediction, softmax confidence; evaluation crop view
+│   └── examples.csv
+├── preprocessing.json
+├── data_summary.json
+└── smoke_report.json    # smoke command only
 ```
+
+`metrics.csv`의 열은 `epoch, train_loss, train_accuracy, val_loss, val_accuracy,
+val_macro_f1, val_weighted_f1, learning_rate, epoch_time_sec`로 고정됩니다.
+Accuracy/F1은 0–1 범위입니다. Class 순서는 config.classes이며 macro F1에는 해당 split에
+없는 class도 포함하고 0으로 처리합니다. `summary.json`의 validation 값은 선택된 best epoch 값입니다.
+
+`summary.json`은 `model_name, feature_dim, fine_tuning_mode, best_epoch, val_accuracy,
+val_macro_f1, test_accuracy, test_macro_f1, test_weighted_f1, total_parameters,
+trainable_parameters, total_training_time_sec, average_epoch_time_sec,
+inference_time_per_image, images_per_second, peak_gpu_memory_mb, seed`와
+`checkpoint_size_mb, git_branch, git_commit_hash, git_dirty, experiment_id` 등을 항상 기록합니다.
+Git을 사용할 수 없으면 Git 값은 null, CPU이면 peak_gpu_memory_mb는 null입니다.
+
+`epoch_time_sec`은 train + validation의 wall time으로, CUDA에서는 앞뒤에 synchronize합니다.
+전체 학습 시간은 epoch 시간의 합, 평균은 epoch 수로 나눈 값입니다. Checkpoint·그래프 저장,
+best 복원, test 시간은 제외합니다. Parameter 수는 backbone + head의 고유 parameter tensor를
+기준으로 계산하며 buffer는 제외합니다. Peak GPU memory는 학습 시작 시 reset한
+`max_memory_allocated`이며 train/validation의 모델·optimizer·activation 메모리를 포함합니다.
+Inference는 첫 test batch에서 기본 2회 warmup 후 모든 test batch의 forward만 측정한
+초/이미지이며, DataLoader와 host/device transfer는 제외합니다. 실제 batch size에서의 처리량입니다.
+
+그래프는 headless matplotlib(Agg)로 저장합니다. 오분류 예시는 test 순서에서 처음 나온
+최대 20개이며 `--max-misclassified-examples 0`으로 끌 수 있습니다. 정규화를 되돌린 평가
+crop 이미지에 GT/예측/softmax confidence를 표시하며 원본 파일은 수정하지 않습니다.
+별도 `evaluate` 실행에서는 학습 history가 없으므로 학습 시간/validation 값은 null이고
+learning_curves.png는 생성하지 않습니다. `train`과 `smoke`는 전체 결과물을 생성합니다.
 
 checkpoint는 backbone + head state_dict, optimizer state, epoch, selection score,
 config, class mapping, feature_dim, effective preprocessing을 포함합니다.
@@ -343,14 +398,21 @@ payload = load_checkpoint(
 
 optimizer 복원은 지원하지만 CLI에는 epoch/RNG/DataLoader 상태까지 복구하는 resume 명령은 없습니다.
 실험 재현을 위해 모델 생성 전 Python/NumPy/PyTorch와 worker/generator seed를 설정합니다.
+모델 초기화 후 다시 seed를 설정하여 backbone parameter 수에 따른 augmentation RNG 차이를 제거합니다.
+각 split은 독립된 DataLoader generator를 사용합니다. 공통 기본은 deterministic algorithms와
+cuDNN deterministic 활성화, benchmark 비활성화입니다. 지원하지 않는 결정적 연산은 오류로
+알려주며 필요하면 `--no-deterministic`으로 변경하고 해당 설정을 결과에 남길 수 있습니다.
+`config.json`에는 train/val/test 각각의 ordered filename/label + 이미지 content SHA256 및
+annotation CSV SHA256을 기록합니다. 팀 비교 전 이 값과 전처리, batch size, seed, worker 수,
+device 환경을 확인하면 서로 다른 split이나 데이터 변경을 구분할 수 있습니다.
 서로 다른 hardware 또는 비결정적인 GPU 연산까지 bitwise 동일함을 보장하지는 않습니다.
 
 ## 실제 데이터 Smoke Test
 
 ```bash
 # pretrained weights / 외부 network 없이 실행
-python -m animal_training smoke --device cpu
-python -m unittest discover -s tests -v
+python -m animal_training smoke --data-root ../dataset --device cpu
+ANIMAL_DATA_ROOT=../dataset python -m unittest discover -s tests -v
 ```
 
 smoke는 **실제 dataset** + feature dimension **17**인 DummyBackbone을 사용합니다.
@@ -359,23 +421,72 @@ best checkpoint 복원 후 test 157장 전체를 평가합니다.
 batch float32/long dtype, `[B,3,224,224] → [B,17] → [B,8]`, finite loss,
 backward, classifier update, frozen backbone 보존, metrics, model/optimizer checkpoint 복원을 assertion으로 확인합니다.
 Dummy는 random model이며 그 accuracy/F1은 실제 pretrained baseline 성능을 의미하지 않습니다.
-전체 결과는 `runs/smoke/smoke_report.json`에 기록됩니다.
+전체 결과는 `outputs/dummy/<experiment_id>/smoke_report.json`에 기록됩니다.
 
 짧은 학습만 확인하려면 `--max-train-batches 1`, 다른 native D를 확인하려면
 `--backbone-kwargs '{"feature_dim": 53}'`로 변경할 수 있습니다.
 validation/test의 전체 평가는 유지됩니다.
 
-구현 후 CPU 검증 결과: **smoke passed**, train loss `2.1533285`,
-64장 학습 / 159장 validation / 157장 final test를 처리했습니다.
-native D=17에서 모든 forward/loss/backward/metric/checkpoint assertion이 통과했습니다.
-코드 검토 후 회귀 테스트 **16개**가 통과했습니다. 테스트에는 frozen BatchNorm 보존,
-partial/full fine-tuning, 가변 feature dimension, 알려진 confusion matrix,
-weighted loss 집계, CSV 오류 검출, validation best epoch 복원, optimizer 호환성,
-잘못된 config 거부와 이전 checkpoint format 복원이 포함됩니다.
-CUDA에서도 native D=53, full fine-tuning, weighted loss, worker 2개,
-64 × 64 input size override로 같은 실제 데이터 smoke test가 통과했습니다.
+결과 기록 확장 후 **19개 테스트가 모두 통과**했습니다. 실제 데이터에서 native D=17,
+worker 2개, frozen backbone으로 CPU(32×32 override) 및 auto CUDA(기본 224×224) smoke를
+실행하고, 64장 학습 / 159장 validation / 157장 final test와 모든 공통 결과물을 확인했습니다.
+CUDA_VISIBLE_DEVICES를 비운 환경에서 auto CPU fallback도 통과했으며, 같은 CPU 설정과
+seed의 두 실행에서 train/validation/test metric이 정확히 일치했습니다.
+CPU GPU memory 값은 null, CUDA peak memory는 약 83.39 MiB로 기록되었습니다.
+Git branch/commit 기록, 17/53 feature dimension 결과 schema, validation best epoch 선택·복원,
+seeded worker/augmentation, 그래프/오분류, comparison CSV와 lightweight 수집도 검증했습니다.
 
 ## Git 저장소와 코드 검증
+
+### Branch 간 결과 수집과 비교
+
+모델 담당자는 기존 `module:create_backbone` factory와 `feature_dim`, `Preprocessing`을 제공하면 됩니다.
+ResNet-18/50, EfficientNet-B0, ConvNeXt-Tiny, ViT-B/16, Swin-T 모두 `[B,3,H,W] → [B,D]`
+계약을 유지하고 공통 head/Trainer/metric/reporting 코드는 공유합니다. 비교 실행 시에는
+`--model-name resnet18` / `resnet50` / `efficientnet_b0` / `convnext_tiny` / `vit_b_16` / `swin_t`
+처럼 팀에서 정한 이름을 사용하고, factory가 로딩하는 weight variant는 backbone_kwargs에 명시합니다.
+224×224, frozen backbone, CrossEntropyLoss, Adam 1e-3, batch 32, 10 epoch, seed 42가
+공통 reference입니다. 모델별 size/normalization 차이는 Preprocessing metadata와 저장 config로 추적합니다.
+
+현재 CLI는 실험당 `--seed` 하나를 받으며 default는 42입니다. 여러 seed를 순차 비교하려면
+같은 설정으로 아래처럼 실행합니다. 각 실행은 독립된 experiment 폴더와 checkpoint를 생성합니다.
+CLI가 여러 seed를 자동 순회하거나 평균/표준편차를 계산하는 기능은 현재 없습니다.
+
+```bash
+for seed in 42 43 44; do
+  python -m animal_training train --config configs/default.json \
+    --data-root ../dataset --backbone team_backbones.my_model:create_backbone \
+    --model-name my_model --seed "$seed"
+done
+```
+
+다른 모델도 같은 seed 목록으로 실행합니다. Comparison CSV는 실험당 한 행을 유지하며,
+seed별 결과를 모아 test accuracy/macro F1의 평균과 표준편차를 별도로 계산할 수 있습니다.
+
+```bash
+# 모든 branch에서 모은 outputs 또는 lightweight 결과 폴더를 읽습니다.
+python -m animal_training.compare \
+  --roots outputs \
+  --output reports/comparison.csv \
+  --export-dir reports/experiments
+
+# 여러 branch의 결과 위치를 직접 함께 지정할 수도 있습니다.
+python -m animal_training.compare --roots /path/to/resnet/results /path/to/vit/results
+```
+
+모델 코드를 import하거나 checkpoint를 로딩하지 않고 summary.json만 읽습니다.
+각 experiment를 하나의 행으로 기록하며 요청된 Model / Test Accuracy / Macro F1 / Weighted F1 /
+Training Time / Total Parameters / Trainable Parameters / Peak GPU Memory와 실험·Git 식별자를 제공합니다.
+시간 단위는 초, GPU 메모리는 MiB, metric은 0–1입니다. null은 CSV에서 빈 칸으로 남깁니다.
+Smoke 결과는 기본 제외하며 검증용으로는 `--include-smoke`를 사용할 수 있습니다.
+`--export-dir`에는 summary/config/metrics/class_metrics/preprocessing/data_summary만 복사합니다.
+이미지와 checkpoint는 복사하지 않습니다. `outputs/`, `runs/`, checkpoint, cache, 임시 파일은
+Git에서 제외하고 `reports/`의 가벼운 JSON/CSV는 팀이 선택해서 커밋·공유할 수 있습니다.
+
+이번 결과 기록 확장 검증은 CPU/GPU의 실제 데이터 smoke와 별도의 synthetic fixture를 사용합니다.
+두 feature dimension의 공통 결과 schema, best epoch와 validation 결과 일치, worker 0/2에서
+backbone 초기화 크기와 무관한 데이터 순서·augmentation, non-Git 환경, ID 충돌 방지 및
+lightweight 비교/수집을 자동 테스트합니다.
 
 코드만 clone한 환경에서도 작은 임시 이미지/CSV fixture를 이용한 unit test를 실행할 수 있습니다.
 실제 dataset이 없으면 실제 데이터 전용 테스트 2개만 skip합니다.
@@ -386,7 +497,7 @@ ANIMAL_DATA_ROOT=/path/to/dataset python -m unittest discover -s tests -v
 python -m animal_training smoke --data-root /path/to/dataset --device cpu
 ```
 
-dataset, 학습 결과 `runs/`, weight 파일 `.pt/.pth`, notebook cache와 `.env`는
+dataset, 학습 결과 `outputs/`와 `runs/`, weight 파일 `.pt/.pth`, notebook cache와 `.env`는
 `.gitignore`에서 제외합니다. 이 코드 업로드에는 이미지나 학습 checkpoint를 포함하지 않습니다.
 이미 저장소에서 추적 중인 파일은 `.gitignore`만으로 추적이 해제되지 않습니다.
 dataset은 팀이 정한 별도 공유 경로에 두고 `--data-root`로 연결할 수 있습니다.

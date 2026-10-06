@@ -3,6 +3,11 @@ __pycache__/
 .venv/
 venv/
 runs/
+outputs/
+.cache/
+.pytest_cache/
+*.tmp
+*.log
 .DS_Store
 .ipynb_checkpoints/
 *.pt

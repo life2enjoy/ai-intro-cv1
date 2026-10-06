@@ -12,7 +12,12 @@ CLASSES = ("dog", "cat", "deer", "fox", "bear", "rabbit", "squirrel", "wolf")
 @dataclass
 class Config:
     data_root: str = "dataset"
-    output_dir: str = "runs/baseline"
+    output_dir: str = "outputs"
+    model_name: str | None = None
+    experiment_id: str | None = None
+    deterministic: bool = True
+    max_misclassified_examples: int = 20
+    inference_warmup_batches: int = 2
     classes: tuple[str, ...] = CLASSES
     num_classes: int = 8
     # Implemented by the model teammate; no architecture is implemented here.
@@ -36,6 +41,17 @@ class Config:
     selection_metric: str = "macro_f1"
 
     def __post_init__(self):
+        import re
+        for name in ("model_name", "experiment_id"):
+            value = getattr(self, name)
+            if value is not None and (not isinstance(value, str)
+                                      or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", value)):
+                raise ValueError(f"{name} must be a plain identifier (letters, digits, _, -, .)")
+        if type(self.deterministic) is not bool:
+            raise ValueError("deterministic must be a boolean")
+        for name in ("max_misclassified_examples", "inference_warmup_batches"):
+            if type(getattr(self, name)) is not int or getattr(self, name) < 0:
+                raise ValueError(f"{name} must be a nonnegative integer")
         if not isinstance(self.classes, (list, tuple)) or not self.classes:
             raise ValueError("classes must be a nonempty list of class names")
         if any(not isinstance(name, str) or not name or name.strip() != name for name in self.classes):
@@ -93,7 +109,11 @@ class Config:
     @classmethod
     def from_json(cls, path: str | Path):
         with Path(path).open(encoding="utf-8") as handle:
-            return cls(**json.load(handle))
+            values = json.load(handle)
+        # Saved effective configs include reporting metadata, not constructor arguments.
+        for key in ("preprocessing", "transforms", "experiment_metadata"):
+            values.pop(key, None)
+        return cls(**values)
 
     def to_dict(self):
         return asdict(self)

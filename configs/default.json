@@ -1,6 +1,11 @@
 {
   "data_root": "dataset",
-  "output_dir": "runs/baseline",
+  "output_dir": "outputs",
+  "model_name": null,
+  "experiment_id": null,
+  "deterministic": true,
+  "max_misclassified_examples": 20,
+  "inference_warmup_batches": 2,
   "classes": ["dog", "cat", "deer", "fox", "bear", "rabbit", "squirrel", "wolf"],
   "num_classes": 8,
   "backbone": "team_backbones.resnet18:create_backbone",

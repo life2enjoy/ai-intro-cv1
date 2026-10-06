@@ -13,6 +13,7 @@ from .checkpoint import load_checkpoint
 from .config import Config
 from .data import build_dataloaders, read_splits
 from .model import AnimalClassifier
+from .reporting import create_experiment_directory, dataset_metadata, effective_config, finish_experiment
 from .trainer import Trainer, seed_everything, write_json
 
 
@@ -28,6 +29,11 @@ def parser():
             command.add_argument("--verify-images", action="store_true")
             continue
         command.add_argument("--backbone", help="module:create_backbone")
+        command.add_argument("--model-name", help="shared result label, e.g. vit_b_16")
+        command.add_argument("--experiment-id", help="optional unique run identifier")
+        command.add_argument("--deterministic", action=argparse.BooleanOptionalAction, default=None)
+        command.add_argument("--max-misclassified-examples", type=int)
+        command.add_argument("--inference-warmup-batches", type=int)
         command.add_argument("--backbone-kwargs", type=json.loads, help="JSON object")
         command.add_argument("--input-size", type=int, nargs=2, metavar=("HEIGHT", "WIDTH"))
         command.add_argument("--classes", nargs="+")
@@ -60,7 +66,7 @@ def make_config(args):
     values = Config.from_json(args.config).to_dict() if args.config else Config().to_dict()
     if args.command == "smoke":
         values.update(backbone="animal_training.dummy:create_backbone",
-                      backbone_kwargs={"feature_dim": 17}, epochs=1, output_dir="runs/smoke")
+                      backbone_kwargs={"feature_dim": 17}, epochs=1, model_name="dummy")
     for name in tuple(values):
         value = getattr(args, name, None)
         if value is not None:
@@ -91,12 +97,18 @@ def inspect_dataset(config, verify_images=False):
 
 
 def setup(config):
-    seed_everything(config.seed)
+    seed_everything(config.seed, config.deterministic)
     backbone = load_backbone(config.backbone, **config.backbone_kwargs)
     data = build_dataloaders(config, backbone.preprocessing)
     model = AnimalClassifier(backbone, config.num_classes, config.tuning, config.trainable_modules)
+    create_experiment_directory(config)
     trainer = Trainer(model, config, class_to_idx=data.class_to_idx,
                       preprocessing=data.preprocessing, loss_weights=data.loss_weights)
+    trainer.metadata["dataset_splits"] = dataset_metadata(data)
+    # Model initialization consumes a different number of RNG draws for each architecture.
+    # Reset augmentation RNGs after initialization, keeping shuffled split generators independent.
+    seed_everything(config.seed, config.deterministic)
+    write_json(trainer.output_dir / "config.json", effective_config(trainer))
     return data, trainer
 
 
@@ -128,7 +140,7 @@ def run_smoke(config, data, trainer, max_train_batches):
         assert all(torch.equal(backbone_before[name], parameter)
                    for name, parameter in model.backbone.named_parameters() if not parameter.requires_grad)
     # Test is read only after validation selected and restored the best checkpoint.
-    test = trainer.evaluate(data.loaders["test"])
+    test = trainer.evaluate_test(data.loaders["test"])
     assert test["num_samples"] == len(data.datasets["test"])
     assert sum(map(sum, test["confusion_matrix"])) == test["num_samples"]
     assert fit["history"][0]["validation"]["num_samples"] == len(data.datasets["val"])
@@ -169,6 +181,18 @@ def run_smoke(config, data, trainer, max_train_batches):
         "test_metrics": test,
     }
     write_json(trainer.output_dir / "test_metrics.json", test)
+    summary = finish_experiment(trainer, data, test, fit)
+    required_files = (
+        "config.json", "metrics.csv", "summary.json", "best_model.pt", "learning_curves.png",
+        "confusion_matrix.png", "class_metrics.csv", "class_f1.png", "class_distribution.png",
+        "misclassified_examples/examples.csv",
+    )
+    assert all((trainer.output_dir / name).is_file() for name in required_files)
+    assert summary["total_parameters"] >= summary["trainable_parameters"] > 0
+    assert summary["total_training_time_sec"] > 0 and summary["average_epoch_time_sec"] > 0
+    report["checks"].update({"experiment_artifacts": True, "timing": True, "parameters": True,
+                             "git_metadata_keys": all(key in summary for key in
+                                                      ("git_branch", "git_commit_hash"))})
     write_json(trainer.output_dir / "smoke_report.json", report)
     print(json.dumps(report, ensure_ascii=False, indent=2))
     return report
@@ -182,20 +206,24 @@ def main():
         if args.command == "inspect":
             return inspect_dataset(config, args.verify_images)
         data, trainer = setup(config)
+        trainer.metadata["smoke_test"] = args.command == "smoke"
         write_json(trainer.output_dir / "data_summary.json", data.summary())
         write_json(trainer.output_dir / "preprocessing.json", asdict(data.preprocessing))
         print(f"backbone={config.backbone} feature_dim={trainer.model.backbone.feature_dim} "
-              f"device={trainer.device} classes={data.class_to_idx}", flush=True)
+              f"device={trainer.device} classes={data.class_to_idx} output={trainer.output_dir}", flush=True)
         if args.command == "smoke":
             return run_smoke(config, data, trainer, args.max_train_batches)
         if args.command == "train":
-            trainer.fit(data.loaders["train"], data.loaders["val"])
+            fit = trainer.fit(data.loaders["train"], data.loaders["val"])
         else:
             load_checkpoint(args.checkpoint, trainer.model, class_to_idx=data.class_to_idx,
                             preprocessing=data.preprocessing, device=trainer.device)
-        test = trainer.evaluate(data.loaders["test"])
-        write_json(trainer.output_dir / "test_metrics.json", test)
+            fit = None
+            trainer.metadata["evaluation_checkpoint"] = str(args.checkpoint)
+        test = trainer.evaluate_test(data.loaders["test"])
+        finish_experiment(trainer, data, test, fit,
+                          args.checkpoint if args.command == "evaluate" else None)
         print(f"test_accuracy={test['accuracy']:.4f} test_macro_f1={test['macro_f1']:.4f}", flush=True)
         return test
-    except (ValueError, TypeError, ImportError, AttributeError, FileNotFoundError) as exc:
+    except (ValueError, TypeError, ImportError, AttributeError, FileNotFoundError, FileExistsError) as exc:
         argument_parser.error(str(exc))
