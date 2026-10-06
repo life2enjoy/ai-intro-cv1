@@ -9,6 +9,7 @@ import time
 import numpy as np
 import torch
 from torch import nn
+from torch.utils.data import SequentialSampler
 
 from .checkpoint import load_checkpoint, save_checkpoint
 from .metrics import ClassificationMetrics
@@ -63,6 +64,7 @@ class Trainer:
         self.output_dir = Path(config.output_dir)
         self.metadata = {**git_metadata(), "environment": environment_metadata(self.device)}
         self.test_examples = []
+        self.test_predictions = []
         self.test_efficiency = {}
 
     def _synchronize(self):
@@ -80,6 +82,7 @@ class Trainer:
         inference_images = 0
         if collect_test:
             self.test_examples = []
+            self.test_predictions = []
             self.test_efficiency = {}
         with torch.set_grad_enabled(training):
             for batch_index, (images, labels) in enumerate(loader):
@@ -102,12 +105,28 @@ class Trainer:
                     self._synchronize()
                     inference_seconds += time.perf_counter() - forward_start
                     inference_images += len(images)
+                    probabilities = logits.detach().softmax(dim=1).cpu()
+                    confidence, predictions = probabilities.max(dim=1)
+                    truths = labels.detach().cpu()
+                    start_index = len(self.test_predictions)
+                    records = (getattr(loader.dataset, "records", None)
+                               if isinstance(loader.sampler, SequentialSampler) else None)
+                    for index in range(len(images)):
+                        sample_index = start_index + index
+                        self.test_predictions.append({
+                            "sample_index": sample_index,
+                            "filename": records[sample_index]["filename"] if records else None,
+                            "ground_truth": self.config.classes[int(truths[index])],
+                            "prediction": self.config.classes[int(predictions[index])],
+                            "prediction_confidence": float(confidence[index]),
+                            **{f"probability_{name}": float(probabilities[index, class_index])
+                               for class_index, name in enumerate(self.config.classes)},
+                        })
                     remaining = self.config.max_misclassified_examples - len(self.test_examples)
                     if remaining > 0:
-                        confidence, predictions = logits.detach().softmax(dim=1).max(dim=1)
-                        errors = (predictions != labels).nonzero(as_tuple=True)[0][:remaining]
+                        errors = (predictions != truths).nonzero(as_tuple=True)[0][:remaining]
                         for index in errors.tolist():
-                            self.test_examples.append((images[index].detach().cpu(), int(labels[index]),
+                            self.test_examples.append((images[index].detach().cpu().clone(), int(truths[index]),
                                                        int(predictions[index]), float(confidence[index])))
                 loss = self.criterion(logits, labels)
                 if not torch.isfinite(loss):

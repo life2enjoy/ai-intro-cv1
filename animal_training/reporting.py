@@ -64,7 +64,7 @@ def environment_metadata(device):
     }
 
 
-def create_experiment_directory(config):
+def create_experiment_directory(config, *, parent=None):
     """CLI output_dir is a root; Trainer.output_dir remains an exact run directory."""
     name = config.model_name or config.backbone.split(":")[0].rsplit(".", 1)[-1]
     run_id = config.experiment_id or (
@@ -72,7 +72,7 @@ def create_experiment_directory(config):
     # Reuse Config validation also for names inferred from module paths.
     from dataclasses import replace
     replace(config, model_name=name, experiment_id=run_id)
-    destination = Path(config.output_dir) / name / run_id
+    destination = (Path(parent) if parent is not None else Path(config.output_dir) / name) / run_id
     destination.mkdir(parents=True, exist_ok=False)
     config.model_name, config.experiment_id = name, run_id
     config.output_dir = str(destination)
@@ -209,6 +209,7 @@ def finish_experiment(trainer, data, test, fit=None, checkpoint_path=None):
         "schema_version": 1, "model_name": trainer.config.model_name
         or trainer.config.backbone.split(":")[0].rsplit(".", 1)[-1],
         "experiment_id": trainer.config.experiment_id,
+        "experiment_group": trainer.metadata.get("experiment_group"),
         "feature_dim": trainer.model.backbone.feature_dim, "fine_tuning_mode": trainer.config.tuning,
         "best_epoch": best_epoch, "selection_metric": trainer.config.selection_metric,
         "val_accuracy": best_validation.get("accuracy"), "val_macro_f1": best_validation.get("macro_f1"),
@@ -235,6 +236,9 @@ def finish_experiment(trainer, data, test, fit=None, checkpoint_path=None):
     write_json(output / "test_metrics.json", test)
     write_csv(output / "class_metrics.csv", ("class", "precision", "recall", "f1", "support"),
               [{"class": name, **test["class_wise"][name]} for name in test["class_order"]])
+    prediction_fields = ("sample_index", "filename", "ground_truth", "prediction", "prediction_confidence",
+                         *(f"probability_{name}" for name in trainer.config.classes))
+    write_csv(output / "predictions.csv", prediction_fields, trainer.test_predictions)
     save_plots(output, history, test, data.summary(), summary["model_name"],
                trainer.test_examples, trainer.preprocessing)
     return summary

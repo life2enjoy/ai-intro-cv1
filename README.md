@@ -341,6 +341,7 @@ outputs/<model_name>/<experiment_id>/
 ├── history.json         # detailed epoch train/validation metrics
 ├── test_metrics.json    # final test metrics, class-wise metrics, confusion matrix
 ├── class_metrics.csv    # class, precision, recall, f1, support (test)
+├── predictions.csv      # every test filename, GT, prediction, confidence and per-class probability
 ├── learning_curves.png  # loss / accuracy / validation macro F1
 ├── class_f1.png
 ├── confusion_matrix.png
@@ -448,20 +449,75 @@ ResNet-18/50, EfficientNet-B0, ConvNeXt-Tiny, ViT-B/16, Swin-T 모두 `[B,3,H,W]
 224×224, frozen backbone, CrossEntropyLoss, Adam 1e-3, batch 32, 10 epoch, seed 42가
 공통 reference입니다. 모델별 size/normalization 차이는 Preprocessing metadata와 저장 config로 추적합니다.
 
-현재 CLI는 실험당 `--seed` 하나를 받으며 default는 42입니다. 여러 seed를 순차 비교하려면
-같은 설정으로 아래처럼 실행합니다. 각 실행은 독립된 experiment 폴더와 checkpoint를 생성합니다.
-CLI가 여러 seed를 자동 순회하거나 평균/표준편차를 계산하는 기능은 현재 없습니다.
+단일 `train`은 실험당 `--seed` 하나를 받으며 default는 42입니다.
+`multi-seed`는 기본 10회, seed 42–51을 순차 실행하고 평균·표준편차와 통합 보고서를 생성합니다.
+각 seed를 별도 프로세스에서 시작해 pretrained backbone, classifier, optimizer와 RNG를 독립 초기화합니다.
+동일한 split, 전처리, 공통 설정을 사용하며 각 seed의 validation으로 best checkpoint를 선택한 뒤
+test를 최종 평가합니다. Test 결과로 seed를 고르지 않고 모든 seed의 결과를 집계합니다.
 
 ```bash
-for seed in 42 43 44; do
-  python -m animal_training train --config configs/default.json \
-    --data-root ../dataset --backbone team_backbones.my_model:create_backbone \
-    --model-name my_model --seed "$seed"
-done
+python -m animal_training multi-seed --config configs/default.json \
+  --data-root ../dataset --backbone team_backbones.my_model:create_backbone \
+  --model-name my_model --group-id reference_10seeds
+
+# 원하는 seed 목록, 반복 횟수, 시작 seed를 변경할 수 있습니다.
+# --seeds가 있으면 그 목록이 --num-runs보다 우선합니다.
+python -m animal_training multi-seed --config configs/default.json \
+  --data-root ../dataset --backbone team_backbones.my_model:create_backbone \
+  --model-name my_model --seeds 42 43 44 --group-id three_seeds
+
+# 같은 명령에 --resume을 추가하면 완료 seed를 건너뜁니다.
+python -m animal_training multi-seed --config configs/default.json \
+  --data-root ../dataset --backbone team_backbones.my_model:create_backbone \
+  --model-name my_model --group-id reference_10seeds --resume
 ```
 
-다른 모델도 같은 seed 목록으로 실행합니다. Comparison CSV는 실험당 한 행을 유지하며,
-seed별 결과를 모아 test accuracy/macro F1의 평균과 표준편차를 별도로 계산할 수 있습니다.
+`--seed 100 --num-runs 10`이면 100–109를 사용합니다. 모든 모델에 같은 seed 목록을 사용합니다.
+`--epochs`, `--batch-size` 등의 기존 CLI override도 지원합니다. 기존 group은 기본 덮어쓰지 않습니다.
+Resume은 원래 seed 목록·설정·Git commit이 일치해야 하며, 중단된 실행은 보존한 뒤 처음부터 재시작합니다.
+Epoch/RNG 중간 상태부터 이어 학습하는 기능은 아닙니다.
+
+```text
+outputs/<model_name>/<group_id>/
+├── seed_42/ ... seed_51/          # original complete single-run artifacts + predictions.csv
+├── logs/                         # seed logs
+├── manifest.json                 # pending/running/completed/failed states
+├── base_config.json
+├── multi_seed_summary.json       # mean/std/min/max/n for performance and cost
+├── seed_results.csv              # one row per seed, including best epoch
+├── metrics_aggregate.csv          # epoch mean/std/n
+├── class_metrics_aggregate.csv    # class precision/recall/F1 mean/std
+├── misclassification_frequency.csv # errors per test image across all seeds
+├── confusion_matrix_mean.csv / confusion_matrix_std.csv
+├── seed_performance.png / performance_distribution.png
+├── learning_curves_aggregate.png # mean curves with ±1 SD bands
+├── class_f1_aggregate.png         # mean F1 with SD error bars
+├── confusion_matrix_mean.png / confusion_matrix_normalized.png
+├── class_distribution.png / efficiency.png
+└── report.html                   # overview, seed/class tables, graphs and CSV links
+```
+
+Standard deviation is sample SD (`ddof=1`). With one completed seed, SD is null rather than zero.
+Unavailable values, including CPU GPU memory, remain null with n=0. Performance CSV/JSON values are
+0–1, while plots/HTML show percentages. Aggregate confusion matrices average independent runs;
+they do not ensemble models. Image error frequency is measured on the same test filenames/labels.
+Aggregation rejects changed config, preprocessing, data hash, environment or code across seeds.
+
+```bash
+# Regenerate reports from saved files, without retraining or loading checkpoints.
+python -m animal_training.multiseed --aggregate outputs/my_model/reference_10seeds
+
+# An interrupted group's completed seeds can be reported explicitly as partial.
+python -m animal_training.multiseed --aggregate outputs/my_model/reference_10seeds --allow-partial
+
+# Compare model groups using means/SDs; incomplete groups are excluded.
+python -m animal_training.compare --roots outputs --grouped \
+  --output reports/model_comparison_10seeds.csv --export-dir reports/seed_groups
+```
+
+Group exports collect only JSON/CSV and exclude checkpoints/images. The original comparison mode
+still writes one row per experiment and now includes a Seed column. Partial reports explicitly state
+completed/expected counts; they are never presented as ten complete experiments.
 
 ```bash
 # 모든 branch에서 모은 outputs 또는 lightweight 결과 폴더를 읽습니다.

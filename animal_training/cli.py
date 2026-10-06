@@ -20,7 +20,7 @@ from .trainer import Trainer, seed_everything, write_json
 def parser():
     result = argparse.ArgumentParser(description="Animal classification training framework")
     commands = result.add_subparsers(dest="command", required=True)
-    for name in ("inspect", "train", "evaluate", "smoke"):
+    for name in ("inspect", "train", "evaluate", "smoke", "multi-seed"):
         command = commands.add_parser(name)
         command.add_argument("--config", type=Path)
         command.add_argument("--data-root")
@@ -55,6 +55,12 @@ def parser():
         command.add_argument("--device")
         command.add_argument("--imbalance", choices=["none", "loss", "sampler"])
         command.add_argument("--selection-metric", choices=["accuracy", "macro_f1", "weighted_f1"])
+        if name == "multi-seed":
+            command.add_argument("--seeds", type=int, nargs="+")
+            command.add_argument("--num-runs", type=int, default=10)
+            command.add_argument("--group-id")
+            command.add_argument("--resume", action="store_true",
+                                 help="skip completed seeds in this group; requires --group-id")
         if name == "evaluate":
             command.add_argument("--checkpoint", type=Path, required=True)
         if name == "smoke":
@@ -96,12 +102,12 @@ def inspect_dataset(config, verify_images=False):
     return summary
 
 
-def setup(config):
+def setup(config, *, experiment_parent=None):
     seed_everything(config.seed, config.deterministic)
     backbone = load_backbone(config.backbone, **config.backbone_kwargs)
     data = build_dataloaders(config, backbone.preprocessing)
     model = AnimalClassifier(backbone, config.num_classes, config.tuning, config.trainable_modules)
-    create_experiment_directory(config)
+    create_experiment_directory(config, parent=experiment_parent)
     trainer = Trainer(model, config, class_to_idx=data.class_to_idx,
                       preprocessing=data.preprocessing, loss_weights=data.loss_weights)
     trainer.metadata["dataset_splits"] = dataset_metadata(data)
@@ -205,6 +211,10 @@ def main():
         config = make_config(args)
         if args.command == "inspect":
             return inspect_dataset(config, args.verify_images)
+        if args.command == "multi-seed":
+            from .multiseed import run_seed_experiments
+            return run_seed_experiments(config, seeds=args.seeds, num_runs=args.num_runs,
+                                        group_id=args.group_id, resume=args.resume)
         data, trainer = setup(config)
         trainer.metadata["smoke_test"] = args.command == "smoke"
         write_json(trainer.output_dir / "data_summary.json", data.summary())
