@@ -13,7 +13,9 @@ REPORT_SUFFIXES = {".json", ".csv", ".png", ".html"}
 
 def report_archive_path(directory):
     directory = Path(directory)
-    return directory.parent / (directory.name + ".zip")
+    model_name = directory.parent.name.removesuffix("_output")
+    label = {"vit_b_16": "ViT", "vit": "ViT"}.get(model_name.lower(), model_name)
+    return directory.parent.parent / (label + "_output.zip")
 
 
 def compress_report_bundle(directory):

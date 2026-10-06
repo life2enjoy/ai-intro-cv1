@@ -106,7 +106,7 @@ class MultiSeedTests(unittest.TestCase):
             self.assertFalse(list(report.rglob("*.pt")))
             self.assertFalse((report / "worker_configs").exists())
             self.assertFalse((report / "logs").exists())
-            with zipfile.ZipFile(report.parent / "contract.zip") as zipped:
+            with zipfile.ZipFile(root / "outputs/fixture_output.zip") as zipped:
                 self.assertIsNone(zipped.testzip())
                 names = zipped.namelist()
                 self.assertFalse(any(name.endswith((".pt", ".pth")) for name in names))
@@ -148,7 +148,7 @@ class MultiSeedTests(unittest.TestCase):
             export_report_bundle(group)
             self.assertFalse((report / "seed_43").exists())
             self.assertEqual(json.loads((report / "report_bundle.json").read_text())["status"], "partial")
-            with zipfile.ZipFile(report.parent / "contract.zip") as zipped:
+            with zipfile.ZipFile(root / "outputs/fixture_output.zip") as zipped:
                 self.assertFalse(any("/seed_43/" in name for name in zipped.namelist()))
             with self.assertRaisesRegex(ValueError, "No completed"):
                 compare_seed_groups([root / "outputs"], root / "comparison.csv")

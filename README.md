@@ -534,15 +534,15 @@ completed/expected counts; they are never presented as ten complete experiments.
 ```text
 outputs/
 ├── <model_name>/<experiment_id>/     # original training artifacts
-└── <model_name>_output/
-    ├── <experiment_id>/             # portable report materials
-    │   ├── README.md / report_bundle.json
-    │   ├── report.html               # multi-seed overview
-    │   ├── multi_seed_summary.json / seed_results.csv
-    │   ├── metrics_aggregate.csv / class_metrics_aggregate.csv
-    │   ├── *.png / *.csv / *.json
-    │   └── seed_<seed>/              # individual reports, predictions, annotated errors
-    └── <experiment_id>.zip           # created automatically
+├── <model_name>_output/
+│   └── <experiment_id>/             # portable report materials
+│       ├── README.md / report_bundle.json
+│       ├── report.html               # multi-seed overview
+│       ├── multi_seed_summary.json / seed_results.csv
+│       ├── metrics_aggregate.csv / class_metrics_aggregate.csv
+│       ├── *.png / *.csv / *.json
+│       └── seed_<seed>/              # individual reports, predictions, annotated errors
+└── <model_name>_output.zip            # automatically updated with the latest experiment
 ```
 
 단일 실행에서는 같은 위치에 `summary.json`, `metrics.csv`, `class_metrics.csv`,
@@ -551,6 +551,8 @@ worker config, 학습 로그, 중단된 시도가 포함되지 않습니다. ZIP
 `<model_name>_output/<experiment_id>/` 구조가 유지되며, 압축을 풀면 외부 데이터나
 checkpoint 없이 HTML의 그래프와 CSV 링크를 열 수 있습니다.
 실험 ID별로 저장하므로 이전 실험과 다른 실행의 보고서가 섞이지 않습니다.
+ZIP은 output root 바로 아래에 저장하며, ViT의 기본 경로는 `outputs/ViT_output.zip`입니다.
+같은 모델의 다음 실험이 완료되면 ZIP은 최신 결과로 갱신하고, 이전 실험 폴더는 유지합니다.
 원본과 보고서 복사본을 함께 비교해도 같은 실험을 두 번 집계하지 않습니다.
 
 기존 결과도 다시 학습하지 않고 보고서 폴더와 ZIP으로 수집할 수 있습니다.

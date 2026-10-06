@@ -104,7 +104,7 @@ class ReportingTests(unittest.TestCase):
                 self.assertEqual(json.loads((report / "summary.json").read_text()), summary)
                 self.assertTrue((report / "misclassified_examples" / examples[0]["file"]).is_file())
                 self.assertFalse(list(report.rglob("*.pt")))
-                with zipfile.ZipFile(report.parent / "contract.zip") as zipped:
+                with zipfile.ZipFile(root / "outputs" / f"model_{dimension}_output.zip") as zipped:
                     self.assertIsNone(zipped.testzip())
                     self.assertFalse(any(name.endswith((".pt", ".pth")) for name in zipped.namelist()))
                     archived_summary = zipped.read(f"model_{dimension}_output/contract/summary.json")
