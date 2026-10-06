@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+runs/
+.DS_Store
+.ipynb_checkpoints/
+*.pt
+*.pth
+.env
+.env.*
+!.env.example
+/dataset/
