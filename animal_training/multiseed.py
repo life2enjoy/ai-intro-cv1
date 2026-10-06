@@ -133,7 +133,10 @@ def run_seed_experiments(config, *, seeds=None, num_runs=10, group_id=None, resu
     summary = aggregate_seed_group(group)
     manifest["status"] = "completed"
     write_manifest(manifest_path, manifest)
-    print(f"Completed {len(seeds)} seeds. Report: {group / 'report.html'}", flush=True)
+    from .report_bundle import export_report_bundle, report_archive_path
+    report = export_report_bundle(group, output_root=config.output_dir)
+    print(f"Completed {len(seeds)} seeds. Report: {report / 'report.html'}", flush=True)
+    print(f"Report ZIP: {report_archive_path(report)}", flush=True)
     return summary
 
 
@@ -150,7 +153,11 @@ def main():
     else:
         from .seed_reports import aggregate_seed_group
         summary = aggregate_seed_group(args.aggregate, allow_partial=args.allow_partial)
+        from .report_bundle import export_report_bundle, report_archive_path
+        report = export_report_bundle(args.aggregate)
         print(f"Aggregated {summary['num_runs']}/{summary['expected_runs']} runs: {args.aggregate}")
+        print(f"Report folder: {report}")
+        print(f"Report ZIP: {report_archive_path(report)}")
 
 
 if __name__ == "__main__":

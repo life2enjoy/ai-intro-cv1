@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 
 from PIL import Image
 import torch
@@ -99,6 +100,15 @@ class ReportingTests(unittest.TestCase):
                     self.assertTrue((directory / "misclassified_examples" / example["file"]).is_file())
                 checkpoint = torch.load(directory / "best_model.pt", weights_only=True)
                 self.assertEqual(checkpoint["epoch"], best["epoch"])
+                report = root / "outputs" / f"model_{dimension}_output" / "contract"
+                self.assertEqual(json.loads((report / "summary.json").read_text()), summary)
+                self.assertTrue((report / "misclassified_examples" / examples[0]["file"]).is_file())
+                self.assertFalse(list(report.rglob("*.pt")))
+                with zipfile.ZipFile(report.parent / "contract.zip") as zipped:
+                    self.assertIsNone(zipped.testzip())
+                    self.assertFalse(any(name.endswith((".pt", ".pth")) for name in zipped.namelist()))
+                    archived_summary = zipped.read(f"model_{dimension}_output/contract/summary.json")
+                    self.assertEqual(json.loads(archived_summary), summary)
                 # Explicit IDs must never overwrite an earlier experiment.
                 duplicate = subprocess.run(command, capture_output=True, text=True, timeout=30)
                 self.assertNotEqual(duplicate.returncode, 0)
@@ -107,6 +117,10 @@ class ReportingTests(unittest.TestCase):
             exported = root / "reports/experiments"
             rows = compare_experiments([root / "outputs"], output, exported)
             self.assertEqual(len(rows), 2)
+            # Report copies can be compared alone and do not double-count original runs.
+            report_rows = compare_experiments([root / "outputs/model_17_output", root / "outputs/model_53_output"],
+                                             root / "reports/report_comparison.csv")
+            self.assertEqual(len(report_rows), 2)
             self.assertEqual(len(list(exported.rglob("summary.json"))), 2)
             self.assertFalse(list(exported.rglob("*.pt")))
             self.assertFalse(list(exported.rglob("*.png")))

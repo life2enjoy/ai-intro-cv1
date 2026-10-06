@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 from PIL import Image
@@ -99,6 +100,27 @@ class MultiSeedTests(unittest.TestCase):
                 with Image.open(group / filename) as image:
                     image.verify()
             self.assertIn("42", (group / "report.html").read_text())
+            report = root / "outputs/fixture_output/contract"
+            self.assertEqual(json.loads((report / "multi_seed_summary.json").read_text()), summary)
+            self.assertEqual(json.loads((report / "manifest.json").read_text())["status"], "completed")
+            self.assertFalse(list(report.rglob("*.pt")))
+            self.assertFalse((report / "worker_configs").exists())
+            self.assertFalse((report / "logs").exists())
+            with zipfile.ZipFile(report.parent / "contract.zip") as zipped:
+                self.assertIsNone(zipped.testzip())
+                names = zipped.namelist()
+                self.assertFalse(any(name.endswith((".pt", ".pth")) for name in names))
+                self.assertIn("fixture_output/contract/report.html", names)
+                self.assertIn("fixture_output/contract/seed_42/predictions.csv", names)
+                self.assertIn("fixture_output/contract/seed_43/class_f1.png", names)
+                extracted = root / "portable"
+                zipped.extractall(extracted)
+            portable = extracted / "fixture_output/contract"
+            import re
+            for link in re.findall(r'''(?:href|src)=["']([^"']+)["']''', (portable / "report.html").read_text()):
+                self.assertTrue((portable / link).is_file(), link)
+            portable_rows = compare_seed_groups([extracted], root / "portable_comparison.csv")
+            self.assertEqual(len(portable_rows), 1)
             mtimes = [(group / f"seed_{seed}/summary.json").stat().st_mtime_ns for seed in (42, 43)]
             subprocess.run(command + ["--resume"], check=True, capture_output=True, text=True, timeout=60)
             self.assertEqual(mtimes, [(group / f"seed_{seed}/summary.json").stat().st_mtime_ns for seed in (42, 43)])
@@ -122,6 +144,12 @@ class MultiSeedTests(unittest.TestCase):
                 aggregate_seed_group(group)
             partial = aggregate_seed_group(group, allow_partial=True)
             self.assertEqual((partial["status"], partial["num_runs"], partial["expected_runs"]), ("partial", 1, 2))
+            from animal_training.report_bundle import export_report_bundle
+            export_report_bundle(group)
+            self.assertFalse((report / "seed_43").exists())
+            self.assertEqual(json.loads((report / "report_bundle.json").read_text())["status"], "partial")
+            with zipfile.ZipFile(report.parent / "contract.zip") as zipped:
+                self.assertFalse(any("/seed_43/" in name for name in zipped.namelist()))
             with self.assertRaisesRegex(ValueError, "No completed"):
                 compare_seed_groups([root / "outputs"], root / "comparison.csv")
 

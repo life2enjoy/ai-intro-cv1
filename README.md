@@ -525,6 +525,45 @@ Group exports collect only JSON/CSV and exclude checkpoints/images. The original
 still writes one row per experiment and now includes a Seed column. Partial reports explicitly state
 completed/expected counts; they are never presented as ten complete experiments.
 
+### 보고서 전용 폴더와 자동 ZIP
+
+학습과 최종 평가가 끝나면 모델별 보고서 폴더와 ZIP을 **자동 생성**합니다.
+`train`, `train --single-seed`, `evaluate`에 모두 적용됩니다. `--output-dir`를 변경하면
+보고서도 같은 output root 아래에 생성됩니다.
+
+```text
+outputs/
+├── <model_name>/<experiment_id>/     # original training artifacts
+└── <model_name>_output/
+    ├── <experiment_id>/             # portable report materials
+    │   ├── README.md / report_bundle.json
+    │   ├── report.html               # multi-seed overview
+    │   ├── multi_seed_summary.json / seed_results.csv
+    │   ├── metrics_aggregate.csv / class_metrics_aggregate.csv
+    │   ├── *.png / *.csv / *.json
+    │   └── seed_<seed>/              # individual reports, predictions, annotated errors
+    └── <experiment_id>.zip           # created automatically
+```
+
+단일 실행에서는 같은 위치에 `summary.json`, `metrics.csv`, `class_metrics.csv`,
+그래프와 `misclassified_examples/`가 저장됩니다. 보고서 폴더/ZIP에는 checkpoint,
+worker config, 학습 로그, 중단된 시도가 포함되지 않습니다. ZIP에는
+`<model_name>_output/<experiment_id>/` 구조가 유지되며, 압축을 풀면 외부 데이터나
+checkpoint 없이 HTML의 그래프와 CSV 링크를 열 수 있습니다.
+실험 ID별로 저장하므로 이전 실험과 다른 실행의 보고서가 섞이지 않습니다.
+원본과 보고서 복사본을 함께 비교해도 같은 실험을 두 번 집계하지 않습니다.
+
+기존 결과도 다시 학습하지 않고 보고서 폴더와 ZIP으로 수집할 수 있습니다.
+
+```bash
+python -m animal_training.report_bundle outputs/my_model/reference_10seeds
+python -m animal_training.compare --roots outputs/my_model_output --grouped \
+  --output reports/model_comparison.csv
+```
+
+학습 중 validation으로 best checkpoint를 선택하고 test에서 평가하는 기존 동작은 유지합니다.
+보고서와 ZIP은 원본 학습 폴더와 별도로 공유할 수 있습니다.
+
 ```bash
 # 모든 branch에서 모은 outputs 또는 lightweight 결과 폴더를 읽습니다.
 python -m animal_training.compare \

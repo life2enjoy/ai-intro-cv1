@@ -8,6 +8,8 @@ from pathlib import Path
 import re
 import shutil
 
+from .report_bundle import unique_summary_paths
+
 
 COLUMNS = {
     "Model": "model_name", "Test Accuracy": "test_accuracy", "Macro F1": "test_macro_f1",
@@ -25,10 +27,7 @@ LIGHTWEIGHT_FILES = (
 
 
 def compare_experiments(roots, output, export_dir=None, include_smoke=False):
-    paths = set()
-    for root in map(Path, roots):
-        paths.update([root.resolve()] if root.is_file() else
-                     (path.resolve() for path in root.rglob("summary.json")))
+    paths = unique_summary_paths(roots, "summary.json")
     rows = []
     for path in sorted(paths):
         if "interrupted_attempts" in path.parts:
@@ -67,10 +66,7 @@ def compare_experiments(roots, output, export_dir=None, include_smoke=False):
 def compare_seed_groups(roots, output, export_dir=None):
     from .seed_reports import GROUP_LIGHTWEIGHT_FILES
 
-    paths = set()
-    for root in map(Path, roots):
-        paths.update([root.resolve()] if root.is_file() else
-                     (path.resolve() for path in root.rglob("multi_seed_summary.json")))
+    paths = unique_summary_paths(roots, "multi_seed_summary.json")
     rows = []
     for path in sorted(paths):
         with path.open(encoding="utf-8") as handle:

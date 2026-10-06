@@ -241,4 +241,8 @@ def finish_experiment(trainer, data, test, fit=None, checkpoint_path=None):
     write_csv(output / "predictions.csv", prediction_fields, trainer.test_predictions)
     save_plots(output, history, test, data.summary(), summary["model_name"],
                trainer.test_examples, trainer.preprocessing)
+    if not trainer.metadata.get("experiment_group"):
+        from .report_bundle import export_report_bundle, report_archive_path
+        report = export_report_bundle(output)
+        print(f"Report folder: {report}\nReport ZIP: {report_archive_path(report)}", flush=True)
     return summary
