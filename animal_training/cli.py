@@ -1,4 +1,4 @@
-"""python -m animal_training {inspect,train,evaluate,smoke}."""
+"""CLI training defaults to ten independent seeds; smoke remains a single run."""
 
 import argparse
 from dataclasses import asdict
@@ -55,12 +55,16 @@ def parser():
         command.add_argument("--device")
         command.add_argument("--imbalance", choices=["none", "loss", "sampler"])
         command.add_argument("--selection-metric", choices=["accuracy", "macro_f1", "weighted_f1"])
-        if name == "multi-seed":
-            command.add_argument("--seeds", type=int, nargs="+")
-            command.add_argument("--num-runs", type=int, default=10)
+        if name in {"train", "multi-seed"}:
+            command.add_argument("--seeds", type=int, nargs="+", help="explicit seed list")
+            command.add_argument("--num-runs", type=int, default=10,
+                                 help="number of independent runs (default: 10, starting at --seed)")
             command.add_argument("--group-id")
             command.add_argument("--resume", action="store_true",
                                  help="skip completed seeds in this group; requires --group-id")
+        if name == "train":
+            command.add_argument("--single-seed", action="store_true",
+                                 help="run once using --seed instead of the default ten-seed experiment")
         if name == "evaluate":
             command.add_argument("--checkpoint", type=Path, required=True)
         if name == "smoke":
@@ -211,7 +215,11 @@ def main():
         config = make_config(args)
         if args.command == "inspect":
             return inspect_dataset(config, args.verify_images)
-        if args.command == "multi-seed":
+        if args.command == "train" and args.single_seed:
+            if args.seeds is not None or args.group_id or args.resume or args.num_runs != 10:
+                raise ValueError("--single-seed cannot be combined with --seeds, --group-id, "
+                                 "--resume or --num-runs; use --seed and --experiment-id")
+        if args.command == "multi-seed" or (args.command == "train" and not args.single_seed):
             from .multiseed import run_seed_experiments
             return run_seed_experiments(config, seeds=args.seeds, num_runs=args.num_runs,
                                         group_id=args.group_id, resume=args.resume)

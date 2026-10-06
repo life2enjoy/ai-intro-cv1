@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from PIL import Image
 
@@ -19,6 +20,26 @@ from test_framework import make_fixture_dataset
 
 
 class MultiSeedTests(unittest.TestCase):
+    def test_train_defaults_to_ten_runs_and_alias_is_preserved(self):
+        from animal_training.cli import main, parser
+
+        for command in ("train", "multi-seed"):
+            with self.subTest(command=command), patch.object(sys, "argv", ["animal_training", command]), \
+                    patch("animal_training.multiseed.run_seed_experiments", return_value={}) as run, \
+                    patch("animal_training.cli.setup") as setup:
+                main()
+                config = run.call_args.args[0]
+                self.assertEqual(config.seed, 42)
+                self.assertEqual(run.call_args.kwargs["num_runs"], 10)
+                self.assertEqual(seed_list(config, num_runs=run.call_args.kwargs["num_runs"]),
+                                 list(range(42, 52)))
+                setup.assert_not_called()
+        self.assertTrue(parser().parse_args(["train", "--single-seed", "--seed", "7"]).single_seed)
+        with patch.object(sys, "argv", ["animal_training", "train", "--single-seed", "--seeds", "1"]), \
+                self.assertRaises(SystemExit) as error:
+            main()
+        self.assertEqual(error.exception.code, 2)
+
     def test_default_seeds_validation_and_sample_statistics(self):
         self.assertEqual(seed_list(Config()), list(range(42, 52)))
         for values in ([42, 42], [], [-1], [2**32], [True]):
@@ -46,7 +67,7 @@ class MultiSeedTests(unittest.TestCase):
                             device="cpu", epochs=2, batch_size=8, max_misclassified_examples=1)
             config_path = root / "input.json"
             config_path.write_text(json.dumps(config.to_dict()))
-            command = [sys.executable, "-m", "animal_training", "multi-seed", "--config", str(config_path),
+            command = [sys.executable, "-m", "animal_training", "train", "--config", str(config_path),
                        "--seeds", "42", "43", "--group-id", "contract"]
             subprocess.run(command, check=True, capture_output=True, text=True, timeout=120)
             group = root / "outputs/fixture/contract"

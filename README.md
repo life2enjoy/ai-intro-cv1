@@ -122,8 +122,9 @@ python -m pip install -r requirements.txt
 기존 시스템 환경의 `pip check`에는 학습과 무관한 `pygobject`의 `pycairo` 누락이 있습니다.
 위 가상환경은 시스템 패키지를 상속하지 않으며, 공통 학습 의존성만 설치합니다.
 JSON config보다 CLI override가 우선입니다. 데이터·출력 경로는 명령 실행 directory 기준입니다.
-CLI는 `output_dir`를 결과 root로 사용하며, `outputs/<model_name>/<experiment_id>/`를 자동 생성합니다.
-실험 ID 기본값은 UTC 시간 + 무작위 suffix입니다. `--experiment-id`로 지정한 기존 실험은 덮어쓰지 않습니다.
+`train`은 기본적으로 seed 42–51의 10회 실험을 실행하고 `outputs/<model_name>/<group_id>/`를 자동 생성합니다.
+각 실행은 그 아래 `seed_<seed>/`에 저장합니다. `--single-seed` 실행은 `outputs/<model_name>/<experiment_id>/`를 사용합니다.
+Group/실험 ID 기본값은 UTC 시간 + 무작위 suffix입니다. 지정한 기존 결과는 덮어쓰지 않습니다.
 현재 VESSL checkout은 `/root/ai_intro_cv1`, 데이터는 `/root/dataset`이므로 `--data-root ../dataset`을 사용합니다.
 
 `configs/default.json`의 기본 factory는 `team_backbones.resnet18:create_backbone`입니다.
@@ -137,6 +138,10 @@ factory는 `pretrained=True`를 받아 ImageNet pretrained weight를 로딩하�
 ```bash
 python -m animal_training train --config configs/default.json --data-root ../dataset
 
+# 단일 seed만 학습하려면 명시적으로 선택합니다.
+python -m animal_training train --single-seed --seed 42 \
+  --config configs/default.json --data-root ../dataset
+
 python -m animal_training train \
   --backbone team_backbones.my_model:create_backbone \
   --backbone-kwargs '{"pretrained": true}' \
@@ -146,8 +151,8 @@ python -m animal_training train \
 
 # 저장된 설정과 동일한 factory/전처리를 사용해 최종 test 재평가
 python -m animal_training evaluate \
-  --config outputs/my_model/<experiment_id>/config.json \
-  --checkpoint outputs/my_model/<experiment_id>/best_model.pt \
+  --config outputs/my_model/<group_id>/seed_42/config.json \
+  --checkpoint outputs/my_model/<group_id>/seed_42/best_model.pt \
   --output-dir outputs --experiment-id re_evaluation
 ```
 
@@ -449,30 +454,31 @@ ResNet-18/50, EfficientNet-B0, ConvNeXt-Tiny, ViT-B/16, Swin-T 모두 `[B,3,H,W]
 224×224, frozen backbone, CrossEntropyLoss, Adam 1e-3, batch 32, 10 epoch, seed 42가
 공통 reference입니다. 모델별 size/normalization 차이는 Preprocessing metadata와 저장 config로 추적합니다.
 
-단일 `train`은 실험당 `--seed` 하나를 받으며 default는 42입니다.
-`multi-seed`는 기본 10회, seed 42–51을 순차 실행하고 평균·표준편차와 통합 보고서를 생성합니다.
+`train`의 기본 실행은 10회이며, seed 42–51을 순차 실행하고 평균·표준편차와 통합 보고서를 생성합니다.
+`multi-seed`는 같은 동작을 하는 명시적 별칭입니다. 단일 실행은 `train --single-seed --seed 42`로 선택합니다.
 각 seed를 별도 프로세스에서 시작해 pretrained backbone, classifier, optimizer와 RNG를 독립 초기화합니다.
 동일한 split, 전처리, 공통 설정을 사용하며 각 seed의 validation으로 best checkpoint를 선택한 뒤
 test를 최종 평가합니다. Test 결과로 seed를 고르지 않고 모든 seed의 결과를 집계합니다.
 
 ```bash
-python -m animal_training multi-seed --config configs/default.json \
+python -m animal_training train --config configs/default.json \
   --data-root ../dataset --backbone team_backbones.my_model:create_backbone \
   --model-name my_model --group-id reference_10seeds
 
 # 원하는 seed 목록, 반복 횟수, 시작 seed를 변경할 수 있습니다.
 # --seeds가 있으면 그 목록이 --num-runs보다 우선합니다.
-python -m animal_training multi-seed --config configs/default.json \
+python -m animal_training train --config configs/default.json \
   --data-root ../dataset --backbone team_backbones.my_model:create_backbone \
   --model-name my_model --seeds 42 43 44 --group-id three_seeds
 
 # 같은 명령에 --resume을 추가하면 완료 seed를 건너뜁니다.
-python -m animal_training multi-seed --config configs/default.json \
+python -m animal_training train --config configs/default.json \
   --data-root ../dataset --backbone team_backbones.my_model:create_backbone \
   --model-name my_model --group-id reference_10seeds --resume
 ```
 
 `--seed 100 --num-runs 10`이면 100–109를 사용합니다. 모든 모델에 같은 seed 목록을 사용합니다.
+`--single-seed`에서는 group 옵션 대신 `--seed`, `--experiment-id`를 사용합니다. `smoke`는 계속 단일 실행입니다.
 `--epochs`, `--batch-size` 등의 기존 CLI override도 지원합니다. 기존 group은 기본 덮어쓰지 않습니다.
 Resume은 원래 seed 목록·설정·Git commit이 일치해야 하며, 중단된 실행은 보존한 뒤 처음부터 재시작합니다.
 Epoch/RNG 중간 상태부터 이어 학습하는 기능은 아닙니다.

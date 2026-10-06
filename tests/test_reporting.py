@@ -44,7 +44,7 @@ class ReportingTests(unittest.TestCase):
             summaries = []
             for dimension in (17, 53):
                 command = [
-                    sys.executable, "-m", "animal_training", "train",
+                    sys.executable, "-m", "animal_training", "train", "--single-seed",
                     "--data-root", str(root / "dataset"), "--output-dir", str(root / "outputs"),
                     "--backbone", "animal_training.dummy:create_backbone", "--backbone-kwargs",
                     json.dumps({"feature_dim": dimension}), "--model-name", f"model_{dimension}",
