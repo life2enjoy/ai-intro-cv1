@@ -1,0 +1,120 @@
+{
+  "original": {
+    "pairs": 742,
+    "images": 2968,
+    "bytes": 525827337
+  },
+  "organized": {
+    "pairs": 742,
+    "images": 2968,
+    "image_bytes": 525244504,
+    "manifest_bytes": 230587,
+    "audit_bytes": 357951
+  },
+  "datasets": {
+    "real": {
+      "original_folder": "REAL_dataset_742",
+      "original_bytes": 156840613,
+      "image_bytes": 156782288,
+      "image_count": 742,
+      "by_split": {
+        "test": 110,
+        "train": 518,
+        "valid": 114
+      },
+      "by_animal": {
+        "bear": 94,
+        "cat": 95,
+        "deer": 83,
+        "dog": 93,
+        "fox": 98,
+        "rabbit": 95,
+        "squirrel": 100,
+        "wolf": 84
+      },
+      "by_orientation": {
+        "landscape": 549,
+        "portrait": 170,
+        "square": 23
+      }
+    },
+    "flux": {
+      "original_folder": "FLUX_dataset_742",
+      "original_bytes": 115619649,
+      "image_bytes": 115209119,
+      "image_count": 742,
+      "by_split": {
+        "test": 110,
+        "train": 518,
+        "valid": 114
+      },
+      "by_animal": {
+        "bear": 94,
+        "cat": 95,
+        "deer": 83,
+        "dog": 93,
+        "fox": 98,
+        "rabbit": 95,
+        "squirrel": 100,
+        "wolf": 84
+      },
+      "by_orientation": {
+        "landscape": 549,
+        "portrait": 170,
+        "square": 23
+      }
+    },
+    "sd14": {
+      "original_folder": "SD14_dataset_742",
+      "original_bytes": 156435980,
+      "image_bytes": 156378843,
+      "image_count": 742,
+      "by_split": {
+        "test": 110,
+        "train": 518,
+        "valid": 114
+      },
+      "by_animal": {
+        "bear": 94,
+        "cat": 95,
+        "deer": 83,
+        "dog": 93,
+        "fox": 98,
+        "rabbit": 95,
+        "squirrel": 100,
+        "wolf": 84
+      },
+      "by_orientation": {
+        "landscape": 549,
+        "portrait": 170,
+        "square": 23
+      }
+    },
+    "sdxl": {
+      "original_folder": "SDXL_dataset_742",
+      "original_bytes": 96931095,
+      "image_bytes": 96874254,
+      "image_count": 742,
+      "by_split": {
+        "test": 110,
+        "train": 518,
+        "valid": 114
+      },
+      "by_animal": {
+        "bear": 94,
+        "cat": 95,
+        "deer": 83,
+        "dog": 93,
+        "fox": 98,
+        "rabbit": 95,
+        "squirrel": 100,
+        "wolf": 84
+      },
+      "by_orientation": {
+        "landscape": 549,
+        "portrait": 170,
+        "square": 23
+      }
+    }
+  }
+}

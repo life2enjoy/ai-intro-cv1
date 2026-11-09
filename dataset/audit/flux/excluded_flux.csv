@@ -1,0 +1,23 @@
+pair_id,generator,attempts,reason
+bear_009,flux,5,multiple animals
+bear_020,flux,5,multiple animals
+bear_024,flux,5,multiple animals
+bear_043,flux,5,multiple animals
+bear_065,flux,5,multiple animals
+bear_086,flux,5,multiple animals
+cat_017,flux,5,multiple animals
+deer_022,flux,5,multiple animals
+deer_075,flux,5,multiple animals
+dog_066,flux,5,multiple animals
+dog_092,flux,5,multiple animals
+fox_050,flux,5,multiple animals
+rabbit_009,flux,5,multiple animals
+rabbit_019,flux,5,multiple animals
+rabbit_020,flux,5,multiple animals
+wolf_003,flux,5,multiple animals; different species
+wolf_006,flux,5,multiple animals; different species
+wolf_016,flux,5,multiple animals
+wolf_022,flux,5,multiple animals
+wolf_025,flux,5,multiple animals; different species
+wolf_046,flux,5,multiple animals
+wolf_049,flux,5,different species

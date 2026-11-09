@@ -1,0 +1,31 @@
+{
+ "model": "flux",
+ "repo": "black-forest-labs/FLUX.1-schnell",
+ "snapshot": "black-forest-labs/FLUX.1-schnell",
+ "settings": {
+  "steps": 4,
+  "guidance": 0.0,
+  "dtype": "bfloat16",
+  "offload": true
+ },
+ "negative": null,
+ "python": "3.10.12",
+ "torch": "2.3.1+cu121",
+ "diffusers": "0.32.2",
+ "transformers": "4.46.3",
+ "accelerate": "1.2.1",
+ "gpu": "NVIDIA GeForce RTX 3090",
+ "args": {
+  "model": "flux",
+  "captions": "captions_final.csv",
+  "out": "ai_images",
+  "allow_draft": false,
+  "limit_per_class": 0,
+  "only": "",
+  "regen": "regen_round1.csv",
+  "max_attempts": 5,
+  "repo": "",
+  "dry_run": false
+ },
+ "started": "2026-11-05 12:26:30"
+}

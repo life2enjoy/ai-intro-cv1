@@ -1,0 +1,31 @@
+pair_id,failed_generator,reason,note
+bear_009,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+bear_020,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+bear_024,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+bear_043,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+bear_065,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+bear_086,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+cat_006,sd14,animal not visible,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+cat_017,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+cat_064,sd14,broken shape,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+cat_081,sd14,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+deer_022,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+deer_067,sd14,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+deer_075,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+deer_076,sd14,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+dog_041,sd14,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+dog_066,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+dog_092,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+fox_050,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+rabbit_009,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+rabbit_019,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+rabbit_020,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+rabbit_030,sd14,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+rabbit_034,sd14,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+wolf_003,flux,multiple animals; different species,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+wolf_006,flux,multiple animals; different species,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+wolf_016,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+wolf_022,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+wolf_025,flux,multiple animals; different species,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+wolf_046,flux,multiple animals,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
+wolf_049,flux,different species,5번 시도 후 기준 미달. 모델 간 공통 비교를 위해 네 폴더 모두에서 제외
