@@ -1,0 +1,7 @@
+-r requirements-detection.txt
+# Adapters use strict state_dict loading to reject incompatible architecture versions.
+timm==1.0.11
+ftfy==6.3.1
+regex==2024.11.6
+tqdm==4.67.1
+clip @ git+https://github.com/openai/CLIP.git@d05afc436d78f1c48dc0dbf8e5980a9d471f35f6

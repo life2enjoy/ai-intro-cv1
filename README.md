@@ -1,7 +1,29 @@
 # 동물 이미지 분류 공통 Training Framework
 
 이 프로젝트는 dataset, DataLoader, classification head, 학습, 평가, checkpoint를 제공합니다.
-**실제 pretrained architecture/weight 로딩은 모델 담당 팀원이 구현합니다.**
+**이 브랜치는 모델별 백본 6종과 별도 AI 생성 이미지 탐지 A–D 파이프라인을 제공합니다.**
+
+
+## 2차 과제: AI 생성 이미지 탐지 A–D
+
+현재 `dataset/manifest.csv`는 742짝·2,968장의 실사/생성 이미지 데이터입니다.
+2차 과제는 `python -m ai_detection`으로 실행합니다. 아래의 `animal_training`
+명령과 annotation.csv 데이터 설명은 1차 과제용이므로, 현재 manifest 데이터에는
+별도 가이드를 사용하세요.
+
+- [설치·데이터·학습·시각화·리포트 실행 가이드](DETECTION.md)
+- [실험 계획 대조 기록](DETECTION_AUDIT.md)
+- [전체 환경 및 실제 데이터 점검 기록](DETECTION_VALIDATION.md)
+
+```bash
+python -m ai_detection inspect --manifest dataset/manifest.csv
+python -m ai_detection prepare --manifest dataset/manifest.csv --output prepared
+python -m ai_detection train --config configs/detection/smoke_resnet18.json --output runs/smoke
+```
+
+`smoke_resnet18.json`은 실행 점검용 1 epoch·시드 42 설정입니다. 본 실험은
+`configs/detection/all_models.json`의 30 epoch·시드 42–46 설정을 사용합니다.
+가중치 준비와 GPU 설정은 실행 가이드를 확인하세요.
 
 ```text
 CSV + Images → Dataset/DataLoader → Backbone → [B,D] → Linear(D,C) → raw logits
@@ -128,12 +150,12 @@ Group/실험 ID 기본값은 UTC 시간 + 무작위 suffix입니다. 지정한 �
 현재 VESSL checkout은 `/root/ai_intro_cv1`, 데이터는 `/root/dataset`이므로 `--data-root ../dataset`을 사용합니다.
 
 `configs/default.json`의 기본 factory는 `team_backbones.resnet18:create_backbone`입니다.
-**이 모듈은 모델 담당자가 제공해야 하며, 현재 구현에 ResNet-18은 포함되지 않습니다.**
-factory는 `pretrained=True`를 받아 ImageNet pretrained weight를 로딩하고,
-224 × 224 preprocessing metadata를 제공해야 기본 baseline이 완성됩니다.
+**이 브랜치에는 `team_backbones.resnet18`이 포함되어 있습니다.**
+factory는 `pretrained=True`를 받아 ImageNet pretrained weight와
+224 × 224 preprocessing metadata를 제공합니다.
 미구현 모듈로 학습을 실행하면 모델 추가 방법을 안내하는 오류를 내며 Dummy로 대체하지 않습니다.
 
-팀 모델 추가 후:
+1차 과제 데이터 경로를 지정한 실행 예시:
 
 ```bash
 python -m animal_training train --config configs/default.json --data-root ../dataset

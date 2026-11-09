@@ -1,0 +1,17 @@
+{
+  "manifest": "prepared/manifest.csv",
+  "device": "cpu",
+  "seeds": [42],
+  "epochs": 1,
+  "batch_size": 32,
+  "learning_rate": 0.001,
+  "training_conditions": ["mixed", "sd14", "sdxl", "flux"],
+  "models": {
+    "resnet18": {
+      "factory": "team_backbones.resnet18:create_backbone",
+      "kwargs": {"pretrained": true},
+      "cam_layer": "backbone.encoder.layer4",
+      "cam_layout": "nchw"
+    }
+  }
+}

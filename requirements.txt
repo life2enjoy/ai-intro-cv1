@@ -1,4 +1,4 @@
-# Shared Python 3.10 environment, verified in VESSL/Linux.
+# Shared PyTorch 2.3.1 / torchvision 0.18.1 environment (Python 3.10/3.11).
 # Keep the torch/torchvision versions paired. Select CPU/CUDA wheels for your machine.
 torch==2.3.1
 torchvision==0.18.1

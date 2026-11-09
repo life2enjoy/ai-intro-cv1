@@ -16,3 +16,11 @@ outputs/
 .env.*
 !.env.example
 /dataset/
+/prepared/
+/explanations/
+/comparison/
+/reports/
+/reevaluated/
+/weights/
+
+/.venv-torch231/
