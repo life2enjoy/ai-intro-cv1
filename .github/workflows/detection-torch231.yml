@@ -7,6 +7,8 @@ on:
       - 'animal_training/**'
       - 'team_backbones/**'
       - 'tests/**'
+      - 'scripts/**'
+      - 'configs/detection/**'
       - 'requirements*.txt'
       - '.github/workflows/detection-torch231.yml'
   pull_request:
@@ -15,6 +17,8 @@ on:
       - 'animal_training/**'
       - 'team_backbones/**'
       - 'tests/**'
+      - 'scripts/**'
+      - 'configs/detection/**'
       - 'requirements*.txt'
       - '.github/workflows/detection-torch231.yml'
   workflow_dispatch:

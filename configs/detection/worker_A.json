@@ -1,0 +1,70 @@
+{
+  "manifest": "prepared/manifest.csv",
+  "device": "cpu",
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "epochs": 30,
+  "batch_size": 32,
+  "learning_rate": 0.001,
+  "models": {
+    "resnet18": {
+      "factory": "team_backbones.resnet18:create_backbone",
+      "kwargs": {
+        "pretrained": true
+      },
+      "cam_layer": "backbone.encoder.layer4",
+      "cam_layout": "nchw"
+    },
+    "resnet50": {
+      "factory": "team_backbones.resnet50:create_backbone",
+      "kwargs": {
+        "pretrained": true
+      },
+      "cam_layer": "backbone.encoder.layer4",
+      "cam_layout": "nchw"
+    },
+    "convnext_tiny": {
+      "factory": "team_backbones.convnext:create_backbone",
+      "kwargs": {
+        "pretrained": true
+      },
+      "cam_layer": "backbone.encoder.features",
+      "cam_layout": "nchw"
+    },
+    "efficientnet_b0": {
+      "factory": "team_backbones.efficientnet:create_backbone",
+      "kwargs": {
+        "pretrained": true
+      },
+      "cam_layer": "backbone.encoder.features",
+      "cam_layout": "nchw"
+    },
+    "vit_b16": {
+      "factory": "team_backbones.vit:create_backbone",
+      "kwargs": {
+        "pretrained": true
+      },
+      "cam_layer": "backbone.encoder.encoder.layers.encoder_layer_11.ln_1",
+      "cam_layout": "tokens"
+    },
+    "swin_t": {
+      "factory": "team_backbones.swin_t:create_backbone",
+      "kwargs": {
+        "pretrained": true
+      },
+      "cam_layer": "backbone.encoder.norm",
+      "cam_layout": "nhwc"
+    }
+  },
+  "training_conditions": [
+    "mixed",
+    "sd14",
+    "sdxl",
+    "flux"
+  ]
+}

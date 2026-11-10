@@ -2,7 +2,7 @@
 
 동물 8종의 실사·AI 이미지에서 **고정 백본 + 새 선형 분류기**를 비교하고,
 판단에 기여한 위치를 Occlusion·Grad-CAM으로 저장합니다.
-**아래 1–9단계를 순서대로 실행해야 학습 결과부터 최종 공유 ZIP까지 갖춰집니다.**
+**담당자 A·B가 1–9단계를 각자 실행하고, 담당자 B가 10단계에서 결과를 취합합니다.**
 
 | 실험 | 실행 내용 |
 |---|---|
@@ -15,6 +15,39 @@
 적용합니다. D 분류기는 백본·시드마다 한 번 학습해 네 조건에서 공유합니다.
 전체 설정은 **백본 9종 × 시드 5개 × (탐지 4개 + 동물 1개) = 225회 학습**입니다.
 A는 1차 과제에서 사용한 **ImageNet 특징**이며 동물 과제로 미세조정한 특징은 아닙니다.
+
+## 두 사람의 역할 — 담당자 A / 담당자 B
+
+아래 **담당자 이름 A·B**는 실험 이름 A–D와 구분합니다. 각자 별도 checkout/작업 경로에서 실행하세요.
+같은 서버를 써도 실행 이름과 출력 경로는 분리합니다. GPU도 A는 `cuda:0`, B는 `cuda:1`처럼
+실제 배정한 장치로 지정할 수 있습니다. B에는 큰 모델이 있어 학습 횟수가 실행 시간 비율은 아닙니다.
+
+| 구분 | 담당자 A | 담당자 B |
+|---|---|---|
+| 백본 | ResNet-18/50, ConvNeXt-Tiny, EfficientNet-B0, ViT-B/16, Swin-T | DRCT ConvNeXt-Base, SDXL Detector ResNet-50, CLIP ViT-L/14 |
+| 설정 | `configs/detection/worker_A.json` | `configs/detection/worker_B.json` |
+| 담당 | 실험 A + 해당 6종의 D 학습·C/D 지도 | 실험 B + 해당 3종의 D 학습·C/D 지도 |
+| 신경망 학습 | 탐지 120 + 동물 30 = **150회** | 탐지 60 + 동물 15 = **75회** |
+| 파일 정보 기준선 | 실행하지 않음 | 원본/통일본·4조건·5시드 = **40회** |
+| 지도 PNG/NPZ/개별 JSON | 각각 **2,304개** | 각각 **1,152개** |
+| 개인 성능 행렬 | **72행** | 기준선 포함 **60행** |
+| 추가 역할 | 공통 전처리를 한 번 만들고 B에게 전달 | A/B ZIP을 받아 통합 수치 집계와 최종 인계 |
+
+**담당자 A의 터미널에서:**
+
+```bash
+export AD_PERSON=A
+```
+
+**담당자 B의 터미널에서:**
+
+```bash
+export AD_PERSON=B
+```
+
+이후 공통 명령은 자기 `AD_PERSON` 값으로 실행합니다. 두 사람 모두 **30 epoch, 시드 42–46,
+네 탐지 조건, 동일한 batch 크기·학습률·가중치 버전·코드 커밋**을 사용합니다.
+C는 `train` 뒤에 자동 실행되지 않으므로 두 사람 모두 7단계 `explain`을 실행해야 합니다.
 
 상세 연구 조건: [DETECTION.md](DETECTION.md) · 구현 대조: [DETECTION_AUDIT.md](DETECTION_AUDIT.md) ·
 실제 점검 기록: [DETECTION_VALIDATION.md](DETECTION_VALIDATION.md) ·
@@ -50,13 +83,14 @@ PY
 python -m unittest discover -s tests -v
 ```
 
-검증 당시 **34개 중 32개 통과**, 현재 manifest가 아닌 1차 과제 annotation.csv를 요구하는
+현재 **36개 중 34개 통과**, 현재 manifest가 아닌 1차 과제 annotation.csv를 요구하는
 2개는 제외됐습니다. CUDA 서버에서는 `CUDA available: True`를 확인하세요.
 CPU 실행도 가능하지만 전체 학습과 지도 계산에는 시간이 많이 걸립니다.
 
 ## 2. 데이터 검사와 공통 전처리 — 한 번만
 
-현재 저장소에는 원본 **742짝·2,968장**이 포함되어 있습니다.
+현재 저장소에는 원본 **742짝·2,968장**이 포함되어 있습니다. 두 사람이 같은 커밋을 사용하도록
+`git rev-parse HEAD` 값을 먼저 맞추고, **A가 만든 prepared/ 전체를 B가 그대로 사용**합니다.
 
 ```text
 dataset/
@@ -70,11 +104,34 @@ CSV의 `generator`는 `source`로, `valid`는 `val`로 자동 인식합니다.
 `image_id`가 없으면 `real_bear_001`처럼 생성하므로 **원본 CSV를 고치지 마세요.**
 이미지 경로는 CSV가 있는 폴더 기준입니다.
 
+두 사람 모두 원본 검사를 실행합니다.
+
 ```bash
 python -m ai_detection inspect --manifest dataset/manifest.csv
-# prepared/가 없을 때 한 번 실행합니다.
-if [ ! -d prepared ]; then
-  python -m ai_detection prepare --manifest dataset/manifest.csv --output prepared
+```
+
+**A만** 전처리를 생성하고 공유 파일 두 개를 B에게 전달합니다.
+
+```bash
+if [ "$AD_PERSON" = A ]; then
+  mkdir -p .cache
+  if [ ! -d prepared ]; then
+    python -m ai_detection prepare --manifest dataset/manifest.csv --output prepared
+  fi
+  tar -czf .cache/prepared_shared.tgz prepared
+  sha256sum prepared/manifest.csv prepared/protocol.json > .cache/prepared_shared.sha256
+fi
+```
+
+**B는** 받은 두 파일을 자기 `.cache/`에 두고 실행합니다. `prepared/`가 이미 있다면 덮어쓰지 말고
+해시 일치부터 확인합니다. 두 사람이 같은 파일시스템의 prepared/를 읽는 경우 압축 전송은 생략합니다.
+
+```bash
+if [ "$AD_PERSON" = B ]; then
+  if [ ! -d prepared ]; then
+    tar -xzf .cache/prepared_shared.tgz
+  fi
+  sha256sum -c .cache/prepared_shared.sha256
 fi
 ```
 
@@ -90,7 +147,7 @@ fi
 
 ```bash
 python - <<'PY'
-import json
+import hashlib, json
 from pathlib import Path
 from ai_detection.manifest import inspect
 from ai_detection.experiment import validate_protocol
@@ -98,6 +155,7 @@ manifest = Path('prepared/manifest.csv')
 rows, _ = inspect(manifest)
 protocol = json.loads(manifest.with_name('protocol.json').read_text(encoding='utf-8'))
 validate_protocol(manifest, rows, protocol)
+assert hashlib.sha256(Path('dataset/manifest.csv').read_bytes()).hexdigest() == protocol['manifest_sha256'], '원본 manifest와 전처리 출처가 다릅니다.'
 print('Prepared images:', len(rows), 'Common sample:', len(protocol['sample_image_ids']))
 PY
 ```
@@ -108,33 +166,37 @@ PY
 ## 3. 사전학습 가중치 준비와 검사
 
 **가중치는 Git에 포함되지 않습니다.** 이 서버에서 검증한 파일도 다른 서버로 자동 복사되지 않습니다.
+**아래 DRCT·SDXL 수동 다운로드는 B만** 수행합니다. A는 다음 가중치 검사로 넘어갑니다.
 DRCT ZIP은 약 4.18 GB이고, 추출할 체크포인트는 약 355 MB입니다.
 `curl`, `unzip`을 사용할 수 있는 환경에서 다음을 실행합니다. 이미 검증한 파일이 있으면 다운로드는 생략합니다.
 
 ```bash
-mkdir -p weights/sdxl weights/drct .cache
-curl -fL --retry 3 \
-  https://huggingface.co/ash12321/sdxl-detector-resnet50/resolve/7cf3d3c882abbe51719835bce13fc37e9189d4ba/best.pth \
-  -o weights/sdxl/best.pth
-curl -fL --retry 3 \
-  https://modelscope.cn/datasets/BokingChen/DRCT-2M/resolve/ba2d7a24fa10a4731ffdc0dcea1ed99bcefc5ec9/pretrained.zip \
-  -o .cache/drct-pretrained.zip
-unzip -p .cache/drct-pretrained.zip \
-  pretrained/DRCT-2M/sdv14/convnext_base_in22k_224_drct_amp_crop/14_acc0.9996.pth \
-  > weights/drct/14_acc0.9996.pth
+if [ "$AD_PERSON" = B ]; then
+  mkdir -p weights/sdxl weights/drct .cache
+  curl -fL --retry 3 \
+    https://huggingface.co/ash12321/sdxl-detector-resnet50/resolve/7cf3d3c882abbe51719835bce13fc37e9189d4ba/best.pth \
+    -o weights/sdxl/best.pth
+  curl -fL --retry 3 \
+    https://modelscope.cn/datasets/BokingChen/DRCT-2M/resolve/ba2d7a24fa10a4731ffdc0dcea1ed99bcefc5ec9/pretrained.zip \
+    -o .cache/drct-pretrained.zip
+  unzip -p .cache/drct-pretrained.zip \
+    pretrained/DRCT-2M/sdv14/convnext_base_in22k_224_drct_amp_crop/14_acc0.9996.pth \
+    > weights/drct/14_acc0.9996.pth
+fi
 ```
 
-아래 검사는 **전체 설정의 모든 가중치를 미리 로드**합니다. DRCT·SDXL의 SHA256을 확인하고,
+아래 검사는 **자기 담당 가중치(A 6종 / B 3종)를 미리 로드**합니다. DRCT·SDXL의 SHA256을 확인하고,
 ImageNet·CLIP은 최초 실행 시 공식 가중치를 내려받습니다. 오프라인 서버라면 인터넷이 되는 환경에서
 이 검사를 끝내고 `weights/`와 Torch·CLIP 캐시를 함께 옮기세요.
 
 ```bash
 python - <<'PY'
-import gc, json, torch
+import gc, json, os, torch
 from pathlib import Path
 from ai_detection.backbones import digest
 from animal_training.backbone import load_backbone
-config = json.loads(Path('configs/detection/all_models.json').read_text(encoding='utf-8'))
+person = os.environ['AD_PERSON']
+config = json.loads(Path(f'configs/detection/worker_{person}.json').read_text(encoding='utf-8'))
 for name, spec in config['models'].items():
     kwargs = spec.get('kwargs', {})
     if 'checkpoint' in kwargs:
@@ -149,7 +211,7 @@ for name, spec in config['models'].items():
 PY
 ```
 
-9종 모두 통과해야 다음으로 진행합니다. 캐시 기본 위치는 Torch의
+자기 담당 모델 모두(A 6종 / B 3종)가 통과해야 다음으로 진행합니다. 캐시 기본 위치는 Torch의
 `~/.cache/torch/hub/checkpoints/`, CLIP의 `~/.cache/clip/`입니다.
 가중치 버전·특징 위치·Seen 근거는 [상세 가이드](DETECTION.md)에 있습니다.
 
@@ -159,36 +221,39 @@ PY
 `AD_RUN`은 기존 결과와 겹치지 않는 이름으로 정합니다.
 
 ```bash
-export AD_RUN=ad_full_v1
+export AD_RUN="ad_${AD_PERSON}_v1"       # A: ad_A_v1 / B: ad_B_v1
 export AD_CONFIG=".cache/${AD_RUN}.json"
 export AD_DEVICE=cuda                 # CPU 서버의 실행 점검은 cpu로 변경
 mkdir -p .cache
 python - <<'PY'
-import json, os, torch
+import copy, json, os, torch
 from pathlib import Path
-if os.environ['AD_DEVICE'] == 'cuda' and not torch.cuda.is_available():
+if os.environ['AD_DEVICE'].startswith('cuda') and not torch.cuda.is_available():
     raise RuntimeError('CUDA를 사용할 수 없습니다. 환경을 확인하거나 AD_DEVICE=cpu로 명시하세요.')
-for source, target in [
-    ('configs/detection/all_models.json', os.environ['AD_CONFIG']),
-    ('configs/detection/smoke_resnet18.json', f".cache/{os.environ['AD_RUN']}_smoke.json"),
-]:
-    config = json.loads(Path(source).read_text(encoding='utf-8'))
-    config['device'] = os.environ['AD_DEVICE']
-    config['manifest'] = 'prepared/manifest.csv'
-    Path(target).write_text(json.dumps(config, indent=2) + '\n', encoding='utf-8')
-    print('Saved:', target)
+person = os.environ['AD_PERSON']
+config = json.loads(Path(f'configs/detection/worker_{person}.json').read_text(encoding='utf-8'))
+config['device'] = os.environ['AD_DEVICE']
+config['manifest'] = 'prepared/manifest.csv'
+Path(os.environ['AD_CONFIG']).write_text(json.dumps(config, indent=2) + '\n', encoding='utf-8')
+smoke = copy.deepcopy(config)
+name = 'resnet18' if person == 'A' else 'sdxl_resnet50'
+smoke.update(models={name: config['models'][name]}, seeds=[42], epochs=1)
+target = Path(f".cache/{os.environ['AD_RUN']}_smoke.json")
+target.write_text(json.dumps(smoke, indent=2) + '\n', encoding='utf-8')
+print('Saved:', os.environ['AD_CONFIG'], target)
 PY
 python -u -m ai_detection train \
   --config ".cache/${AD_RUN}_smoke.json" --output "runs/${AD_RUN}_smoke"
 ```
 
-점검은 **ResNet-18·시드 42·1 epoch**로 탐지 4개와 동물 분류기 1개를 실행합니다.
-`runs/${AD_RUN}_smoke/resnet18/seed_42/`에 5개 작업 폴더가 생기는지 확인하세요.
+점검은 **A: ResNet-18 / B: SDXL Detector ResNet-50**, 각각 시드 42·1 epoch로
+탐지 4개와 동물 분류기 1개를 실행합니다. `runs/${AD_RUN}_smoke/<모델>/seed_42/`에
+5개 작업 폴더가 생기는지 확인하세요.
 이 결과는 아래 본 실험과 별도 보관하며, 본 실험 집계 폴더에 복사하지 않습니다.
 
 ## 5. 본 실험 A·B 및 D 분류기 학습
 
-생성한 `$AD_CONFIG`를 확인합니다. 기본값은 **9개 백본, 30 epoch, 시드 42–46,
+생성한 `$AD_CONFIG`를 확인합니다. 기본값은 **A 6개 / B 3개 백본, 30 epoch, 시드 42–46,
 탐지 4조건, batch 32, Adam 0.001**입니다. 백본은 고정하고 새 선형층만 학습합니다.
 D의 동물 분류기는 고유 학습 실사 518장만 사용합니다.
 
@@ -214,7 +279,7 @@ runs/<AD_RUN>/
 ```
 
 각 작업은 `best.pt`, `history.json`, `backbone.json`, `predictions.csv`, `metrics.json`을 저장합니다.
-탐지 작업은 `condition.json`도 저장합니다. 본 실험의 `history.json`은 각각 30개 epoch 기록이어야 합니다. 전체 실행이 끝나면 **225개의 best.pt·예측 CSV·지표 JSON**이
+탐지 작업은 `condition.json`도 저장합니다. 본 실험의 `history.json`은 각각 30개 epoch 기록이어야 합니다. 각자 실행이 끝나면 **A 150개 / B 75개의 best.pt·예측 CSV·지표 JSON**이
 있어야 하며 예측 CSV는 각각 최종 평가 440행입니다. `train`이 이미 최종 평가까지 수행합니다.
 임계값·최적 epoch는 검증에서만 정하고, 생성 모델별 최종 평가에 그대로 적용합니다.
 
@@ -228,18 +293,21 @@ python -u -m ai_detection evaluate --config "$AD_CONFIG" \
   --run-dir "runs/${AD_RUN}" --output "reevaluated/${AD_RUN}"
 ```
 
-## 6. 원본·형식 통일 후 파일 정보 기준선 — 둘 다
+## 6. 파일 정보 기준선 — B만 원본·통일본 둘 다 실행
 
+**A는 이 단계를 생략하고 7단계로 갑니다. B만** 다음 두 명령을 실행합니다.
 모든 생성 모델별 조건을 포함하도록 옵션을 명시합니다. 기본 시드 42–46을 사용하므로
 본 실험과 시드 집합이 같습니다. **원본 측 manifest는 `dataset/manifest.csv`**입니다.
 
 ```bash
-python -u -m ai_detection baseline --manifest dataset/manifest.csv \
-  --protocol prepared/protocol.json --output "runs/${AD_RUN}/metadata_before" \
-  --training-conditions mixed sd14 sdxl flux
-python -u -m ai_detection baseline --manifest prepared/manifest.csv \
-  --output "runs/${AD_RUN}/metadata_after" \
-  --training-conditions mixed sd14 sdxl flux
+if [ "$AD_PERSON" = B ]; then
+  python -u -m ai_detection baseline --manifest dataset/manifest.csv \
+    --protocol prepared/protocol.json --output "runs/${AD_RUN}/metadata_before" \
+    --training-conditions mixed sd14 sdxl flux
+  python -u -m ai_detection baseline --manifest prepared/manifest.csv \
+    --output "runs/${AD_RUN}/metadata_after" \
+    --training-conditions mixed sd14 sdxl flux
+fi
 ```
 
 출력은 각각 `seed_<seed>/detection*` 아래의 `predictions.csv`, `metrics.json`, `baseline.json`,
@@ -255,7 +323,7 @@ python -u -m ai_detection explain --config "$AD_CONFIG" \
 ```
 
 대표 시드 **42**를 사용합니다. 공통 표본을 바꾸지 않으며, 저장된 동물 분류기를 재사용합니다.
-백본 9개 × 탐지 조건 4개 × 96장 = **3,456개 비교 PNG**가 생성됩니다.
+**A: 6 × 4 × 96 = 2,304개 / B: 3 × 4 × 96 = 1,152개 비교 PNG**가 생성됩니다.
 
 | 산출물 | 내용 |
 |---|---|
@@ -266,7 +334,7 @@ python -u -m ai_detection explain --config "$AD_CONFIG" \
 | `index.html` | 지도 탐색 화면 |
 | `provenance.json` | 학습 실행·고정 표본과의 연결 정보 |
 
-PNG·NPZ·개별 JSON은 각각 **3,456개**여야 합니다. 가림 계산이 많아 이 단계도 시간이 걸립니다.
+PNG·NPZ·개별 JSON은 각각 **A 2,304개 / B 1,152개**여야 합니다. 가림 계산이 많아 이 단계도 시간이 걸립니다.
 상수 지도나 양의 기여도 부족은 사유와 함께 `null`로 기록되며 계산 실패와 구분합니다.
 모델별 색상 척도는 독립적이므로 밝기 자체를 모델 간 비교하지 않습니다. 동물 마스크는 사용하지 않습니다.
 
@@ -285,7 +353,8 @@ python -u -m ai_detection compare \
 | `animal_summary.json` | D의 전체·실사·생성 모델별 동물 정확도 요약 |
 | `inputs.json` | 집계 입력 해시 |
 
-전체 구성에서 성능 행렬은 **11개 모델군(백본 9 + 기준선 2) × 학습 4조건 × 평가 3종 = 132행**입니다.
+각자 집계한 행렬은 **A 72행 / B 60행(기준선 포함)**입니다. 10단계의 통합 행렬은
+11개 모델군(백본 9 + 기준선 2) × 학습 4조건 × 평가 3종 = **132행**입니다.
 각 행의 평가는 같은 실사 110장 + 해당 생성본 110장입니다. AUROC·AP를 주 지표로,
 Macro F1·정확도·두 오분류율·support·비율을 함께 봅니다. 표준편차는 시드 변동,
 95% bootstrap 구간은 대표 시드의 짝 단위 표본 불확실성을 나타냅니다.
@@ -317,33 +386,82 @@ python -u -m ai_detection export --run-dir "runs/${AD_RUN}" \
 원본/전처리 데이터, `weights/`·Torch/CLIP 캐시, 실행 설정·로그를 별도 보관하세요. 그래야 모델 재평가와 지도 재생성이 가능합니다.
 이미지·짝 ID와 점수는 예측 CSV에 보존되어 후속 사람 판단 실험에도 연결할 수 있습니다.
 
-전체 기본 구성의 파일 수를 터미널에서도 확인할 수 있습니다. 기준선까지 실행한 뒤의
-예측·지표 파일은 각각 **265개(학습 225 + 기준선 40)**입니다.
+담당자별 파일 수를 터미널에서도 확인합니다. 예측·지표 파일은 각각
+**A 150개 / B 115개(학습 75 + 기준선 40)**입니다.
 
 ```bash
-find "runs/${AD_RUN}" -name best.pt | wc -l                 # 225
-find "runs/${AD_RUN}" -name predictions.csv | wc -l         # 265
-find "runs/${AD_RUN}" -name metrics.json | wc -l            # 265
-find "explanations/${AD_RUN}" -name '*.png' | wc -l          # 3456
-find "explanations/${AD_RUN}" -name '*.npz' | wc -l          # 3456
-find "explanations/${AD_RUN}" -mindepth 2 -name '*.json' | wc -l  # 3456
+find "runs/${AD_RUN}" -name best.pt | wc -l                 # A: 150 / B: 75
+find "runs/${AD_RUN}" -name predictions.csv | wc -l         # A: 150 / B: 115
+find "runs/${AD_RUN}" -name metrics.json | wc -l            # A: 150 / B: 115
+find "explanations/${AD_RUN}" -name '*.png' | wc -l          # A: 2304 / B: 1152
+find "explanations/${AD_RUN}" -name '*.npz' | wc -l          # A: 2304 / B: 1152
+find "explanations/${AD_RUN}" -mindepth 2 -name '*.json' | wc -l  # A: 2304 / B: 1152
 ```
 
 실행 모델·시드를 줄였다면 기대 개수도 그 구성에 맞춰 계산하세요. 파일 수만 맞아도 완료한 것은
 아닙니다. 학습 이력의 epoch 수와 예측 행 수, 집계의 시드 수까지 함께 확인합니다.
 
-### 완료 확인
+### 담당자별 완료 확인
 
-- [ ] 환경·전체 테스트·9개 가중치 사전 검사가 통과했다.
+- [ ] 환경·전체 테스트·담당 가중치 사전 검사가 통과했다.
 - [ ] 원본 검사와 전처리 검사가 통과하고 공통 96장 목록이 고정됐다.
 - [ ] 1 epoch 점검과 본 실험 결과를 분리했다.
-- [ ] 225개 학습 작업의 checkpoint·440행 예측·지표가 모두 있다.
-- [ ] 원본/통일본 기준선의 40개 예측 파일을 추가했다.
-- [ ] 공통 96장의 36개 백본/조건 조합: PNG·NPZ·개별 JSON이 각각 3,456개다.
-- [ ] 성능 행렬 132행과 D·불확실성·모델 비교 결과가 있다.
+- [ ] A 150개 / B 75개 학습 작업의 checkpoint·440행 예측·지표가 모두 있다.
+- [ ] B는 원본/통일본 기준선의 40개 예측 파일을 추가했다.
+- [ ] PNG·NPZ·개별 JSON이 각각 A 2,304개 / B 1,152개다.
+- [ ] 개인 성능 행렬 A 72행 / B 60행과 D·불확실성·모델 비교 결과가 있다.
 - [ ] 최종 HTML을 열어 표·이미지 링크를 확인했고 ZIP과 원본 결과를 보관했다.
 
-### 중단·오류·재실행
+## 10. 최종 취합 — 담당자 B
+
+A는 **reports/ad_A_v1.zip**을 B에게 전달합니다. B는 자신의 **reports/ad_B_v1.zip**과 함께
+새 폴더에 풉니다. 실행 이름을 변경했다면 아래 경로도 실제 이름으로 바꾸세요.
+
+```bash
+mkdir -p received
+# A에게 받은 ZIP 경로를 실제 경로로 바꿉니다.
+unzip /path/to/ad_A_v1.zip -d received/A
+unzip reports/ad_B_v1.zip -d received/B
+python scripts/collect_split_results.py \
+  --a received/A --b received/B --output runs/ad_combined_v1
+python -u -m ai_detection compare \
+  --run-dir runs/ad_combined_v1 --output comparison/ad_combined_v1
+python -u -m ai_detection export --run-dir runs/ad_combined_v1 \
+  --comparison comparison/ad_combined_v1 --output reports/ad_combined_v1
+```
+
+취합 도구는 두 사람의 **학습 조건·코드 커밋·고정 데이터·표본**, 전달 파일 체크섬,
+5개 시드·30 epoch·440행 예측, 공통 96장의 PNG/NPZ/JSON과 B의 기준선이 갖춰졌는지 확인합니다.
+불일치나 누락이 있으면 취합하지 않습니다. 학습 당시 코드에 미커밋 수정이 없어야 합니다.
+
+통합 집계에는 9개 백본과 기준선 2개가 들어가며, 생성 모델별 행렬은 **132행**입니다.
+A/B 간 모델 비교도 이 단계에서 계산합니다. 원래 실행 정보는 `source_runs/A`, `source_runs/B`에
+따로 보존하며, 이 취합 폴더는 **가중치가 없는 수치 집계용**입니다. 여기에서 재학습·지도 재생성을 하지 않습니다.
+
+두 실행의 환경·출처 정보가 서로 다르므로 지도 폴더를 임의로 합치거나 provenance를 고쳐서
+`export --explanations`에 넣지 않습니다. **최종 인계물은 세 ZIP**입니다.
+
+| 최종 인계물 | 들어 있는 결과 |
+|---|---|
+| `ad_A_v1.zip` | A의 6개 백본 결과와 C·D 지도 2,304개 |
+| `ad_B_v1.zip` | B의 3개 백본 결과·기준선과 C·D 지도 1,152개 |
+| `ad_combined_v1.zip` | 9개 백본·기준선의 통합 수치표·132행 성능 행렬·교차 모델 비교 |
+
+A와 B의 `explanations/index.html`을 열어 **같은 image_id**로 지도도 비교합니다.
+전체 지도 3,456개는 A/B ZIP에 보존되어 있습니다. 세 ZIP을 한 번에 전달하려면 묶습니다.
+
+```bash
+mkdir -p handoff
+cp /path/to/ad_A_v1.zip handoff/ad_A_v1.zip
+cp reports/ad_B_v1.zip handoff/ad_B_v1.zip
+cp reports/ad_combined_v1.zip handoff/ad_combined_v1.zip
+tar -czf handoff/ad_v1_all_results.tgz -C handoff \
+  ad_A_v1.zip ad_B_v1.zip ad_combined_v1.zip
+```
+
+두 사람 모두 자신의 원본 runs/와 checkpoint는 별도 보관합니다. 위 전달용 ZIP에는 checkpoint가 없습니다.
+
+## 11. 중단·오류·재실행
 
 출력 폴더를 덮어쓰지 않으며 **자동 resume는 없습니다.** 실패한 단계의 로그를 확인하고,
 해당 단계만 새로운 출력 경로로 재실행하세요. `explain/compare/export`에는 재학습이 필요 없습니다.

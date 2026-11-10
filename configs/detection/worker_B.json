@@ -1,0 +1,50 @@
+{
+  "manifest": "prepared/manifest.csv",
+  "device": "cpu",
+  "seeds": [
+    42,
+    43,
+    44,
+    45,
+    46
+  ],
+  "epochs": 30,
+  "batch_size": 32,
+  "learning_rate": 0.001,
+  "models": {
+    "drct_convnext_base": {
+      "factory": "ai_detection.backbones:drct",
+      "kwargs": {
+        "checkpoint": "weights/drct/14_acc0.9996.pth",
+        "sha256": "d3de0fe494bf345cb165334741cc2bc18bed62c3b858bc090ee406bd41d13861",
+        "pretrained": true
+      },
+      "cam_layer": "backbone.encoder.stages",
+      "cam_layout": "nchw"
+    },
+    "sdxl_resnet50": {
+      "factory": "ai_detection.backbones:sdxl",
+      "kwargs": {
+        "checkpoint": "weights/sdxl/best.pth",
+        "sha256": "0b331ec7c34b7c4deacfe4d0ba0d2abdf87e18316b7348848f0be23eb21ef1c4",
+        "pretrained": true
+      },
+      "cam_layer": "backbone.encoder.layer4",
+      "cam_layout": "nchw"
+    },
+    "clip_vitl14": {
+      "factory": "ai_detection.backbones:clip_vitl14",
+      "kwargs": {
+        "pretrained": true
+      },
+      "cam_layer": "backbone.encoder.transformer.resblocks.23.ln_1",
+      "cam_layout": "sequence"
+    }
+  },
+  "training_conditions": [
+    "mixed",
+    "sd14",
+    "sdxl",
+    "flux"
+  ]
+}
