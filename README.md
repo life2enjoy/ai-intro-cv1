@@ -90,7 +90,7 @@ CPU 실행도 가능하지만 전체 학습과 지도 계산에는 시간이 많
 ## 2. 데이터 검사와 공통 전처리 — 한 번만
 
 현재 저장소에는 원본 **742짝·2,968장**이 포함되어 있습니다. 두 사람이 같은 커밋을 사용하도록
-`git rev-parse HEAD` 값을 먼저 맞추고, **A가 만든 prepared/ 전체를 B가 그대로 사용**합니다.
+`git rev-parse HEAD` 값을 먼저 맞추고, **현재 브랜치에 포함된 prepared/ 전체를 A/B가 그대로 사용**합니다.
 
 ```text
 dataset/
@@ -110,29 +110,20 @@ CSV의 `generator`는 `source`로, `valid`는 `val`로 자동 인식합니다.
 python -m ai_detection inspect --manifest dataset/manifest.csv
 ```
 
-**A만** 전처리를 생성하고 공유 파일 두 개를 B에게 전달합니다.
+**A/B 모두** 저장소에 포함된 전처리 파일을 검증합니다. 별도 압축 파일 전달이나 재생성은 필요하지 않습니다.
+저장소 루트에서 실행하세요. `SHA256SUMS`는 PNG 2,968장과 manifest·protocol 전체를 검사하며,
+`shared.sha256`은 두 공통 메타데이터 파일만 빠르게 검사합니다.
 
 ```bash
-if [ "$AD_PERSON" = A ]; then
-  mkdir -p .cache
-  if [ ! -d prepared ]; then
-    python -m ai_detection prepare --manifest dataset/manifest.csv --output prepared
-  fi
-  tar -czf .cache/prepared_shared.tgz prepared
-  sha256sum prepared/manifest.csv prepared/protocol.json > .cache/prepared_shared.sha256
-fi
+sha256sum -c prepared/SHA256SUMS
+sha256sum -c prepared/shared.sha256
 ```
 
-**B는** 받은 두 파일을 자기 `.cache/`에 두고 실행합니다. `prepared/`가 이미 있다면 덮어쓰지 말고
-해시 일치부터 확인합니다. 두 사람이 같은 파일시스템의 prepared/를 읽는 경우 압축 전송은 생략합니다.
+전처리는 동일 원본에서 EXIF 회전 반영·RGB 변환·짧은 변 256 bilinear 리사이즈·중앙 224×224 크롭 후
+PNG로 저장했습니다. 생성 명령은 다음과 같습니다. 이미 포함된 `prepared/`에는 다시 실행하지 마세요.
 
 ```bash
-if [ "$AD_PERSON" = B ]; then
-  if [ ! -d prepared ]; then
-    tar -xzf .cache/prepared_shared.tgz
-  fi
-  sha256sum -c .cache/prepared_shared.sha256
-fi
+python -m ai_detection prepare --manifest dataset/manifest.csv --output prepared
 ```
 
 `inspect`의 정상 집계는 **train 2,072 / val 456 / test 440 / pairs 742**입니다.
