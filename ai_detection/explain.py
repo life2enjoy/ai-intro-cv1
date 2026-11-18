@@ -30,15 +30,21 @@ def occlusion(model, x, target, blur=False):
     return (total/count).cpu().numpy(), np.array(patches)
 
 
-def gradcam(model, x, target, layer, layout='nchw'):
+def gradcam(model, x, target, layer, layout='nchw', score='probability'):
     activation = []
     handle = layer.register_forward_hook(lambda m, a, out: activation.append(out))
     try:
         with torch.enable_grad():
             model.eval()
-            score = probability(model, x.detach().requires_grad_(True), target)
+            if score == 'probability':
+                value = probability(model, x.detach().requires_grad_(True), target)
+            elif score == 'logit':
+                from .followup_core import scores
+                value = scores(model(x.detach().requires_grad_(True)), target)['logit']
+            else:
+                raise ValueError('Unknown Grad-CAM score')
             a = activation[0]
-            g, = torch.autograd.grad(score.sum(), a)
+            g, = torch.autograd.grad(value.sum(), a)
             if layout == 'tokens':
                 a, g = a[:, 1:], g[:, 1:]
                 n = int(a.shape[1] ** .5)
