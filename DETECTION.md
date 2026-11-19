@@ -1,5 +1,7 @@
 # AI image detection A–D
 
+For the November follow-up experiments use [FOLLOWUP.md](FOLLOWUP.md), including its Python 3.10.12 / CUDA 12.1 environment and single-operator procedure. The setup below documents the original A–D workflow.
+
 Target execution environment: **Python 3.11, PyTorch 2.3.1, torchvision 0.18.1**.
 NumPy is pinned to 1.24.4; install the complete requirements before running,
 including when torch is already installed. Keep the NumPy 1.x pin with this
