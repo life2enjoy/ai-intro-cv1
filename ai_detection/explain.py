@@ -149,7 +149,7 @@ def export_run(config_path, run_dir, output, score='probability'):
         **({'score_mode':score} if score!='probability' else {})})
     index, all_stats = [], []
     import html
-    device = torch.device(config.get('device', 'cpu'))
+    device = torch.device(config.get('device', 'cuda'))
     jobs = [(name, spec, condition) for name, spec in config['models'].items() for condition in configured_conditions(config)]
     for name, spec, condition in jobs:
         label = variant_name(name, condition)

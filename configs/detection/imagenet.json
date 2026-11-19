@@ -1,6 +1,6 @@
 {
   "manifest": "prepared/manifest.csv",
-  "device": "cpu",
+  "device": "cuda",
   "seeds": [
     42,
     43,

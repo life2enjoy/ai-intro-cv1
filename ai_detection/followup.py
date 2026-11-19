@@ -252,7 +252,7 @@ def parser():
     p.add_argument('command',choices=['permutations','task1','task2','task3','reference','task4','preflight','verify-reference','examples','package'])
     for key in ('prepared','run-a','run-b','config-a','config-b','permutations','task1-results','preflight','reference-check','training-code-record','report-a','report-b','reference','candidate','output'):
         p.add_argument('--'+key,type=Path,required=key in ('prepared','output'))
-    p.add_argument('--device',default='cpu')
+    p.add_argument('--device',default='cuda',help='PyTorch device (default: cuda)')
     return p
 
 

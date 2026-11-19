@@ -95,7 +95,7 @@ git status --porcelain
 
 ## 2. 입력 경로 설정
 
-아래는 bash 예시입니다. 경로와 장치만 실제 위치로 바꾸세요. 경로 배열을 사용해 공백도 처리합니다.
+기본 실행 장치는 CUDA입니다. CPU에서는 `--device cpu`를 지정하세요. 아래 bash 예시에서는 경로와 장치를 실제 환경에 맞게 바꾸세요. 경로 배열을 사용해 공백도 처리합니다.
 
 ```bash
 COMMON=(--prepared "$PWD/prepared"

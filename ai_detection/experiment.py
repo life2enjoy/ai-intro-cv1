@@ -150,7 +150,7 @@ def run(config_path, output):
                 'protocol_sha256': hashlib.sha256((manifest.parent / 'protocol.json').read_bytes()).hexdigest()}
     metadata['conditions_sha256'] = hashlib.sha256((output/'conditions.json').read_bytes()).hexdigest()
     write_json(output / 'provenance.json', metadata)
-    device = torch.device(config.get('device', 'cpu'))
+    device = torch.device(config.get('device', 'cuda'))
     metadata['environment'] = environment_metadata(device)
     write_json(output / 'provenance.json', metadata)
     backbone_hashes = {}
@@ -275,7 +275,7 @@ def evaluate_run(config_path, run_dir, output):
     protocol = json.loads((manifest.parent/'protocol.json').read_text(encoding='utf-8'))
     validate_protocol(manifest, rows, protocol)
     test = [r for r in rows if r['split'] == 'test']
-    device = torch.device(config.get('device', 'cpu'))
+    device = torch.device(config.get('device', 'cuda'))
     output = Path(output)
     verify_run_inputs(run_dir, manifest)
     paths = sorted(Path(run_dir).glob('*/seed_*/*/best.pt'))
