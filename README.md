@@ -6,6 +6,7 @@
 |---|---|---|
 | **필요한 A·B 가중치를 학습하고 후속 작업 1–4 실행** | **[FOLLOWUP.md — 준비부터 최종 ZIP까지](FOLLOWUP.md)** | Python **3.10.12**, torch **2.3.1+cu121**, `ai-detection-followup` |
 | 기존 A·B 학습부터 두 사람이 나누어 재실행 | [기존 A·B 실행 가이드](DETECTION_AB_RUNBOOK.md) | 기존 학습 환경·설정 유지. 후속 실험 준비에 이 절차를 다시 실행할 필요 없음 |
+| 후속 실험의 가중치·검증·작업 간 연결 확인 | [후속 실험 구조](FOLLOWUP_STRUCTURE.md) | 학습 산출물과 작업별 입력·출력 |
 | 모델·데이터·통계 구현 참고 | [DETECTION.md](DETECTION.md) | 기존 A–D 기술 문서 |
 | 1차 동물 분류 과제 | [LEGACY_ANIMAL_TRAINING.md](LEGACY_ANIMAL_TRAINING.md) | 1차 과제 전용 |
 
