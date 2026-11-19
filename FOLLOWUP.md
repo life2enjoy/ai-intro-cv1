@@ -1,8 +1,6 @@
 # 후속 실험 실행 안내
 
-기준: `a4548d2`에서 시작한 `ai-detection-followup`. 기존 A·B 실행과 결과는 유지합니다. 패키지는 추가하지 않습니다. Python 3.10.12, torch 2.3.1+cu121, torchvision 0.18.1+cu121, NumPy 1.24.4 및 기존 고정 requirements를 사용합니다. 설치는 DETECTION.md를 따릅니다. A는 Python 3.10.12, B는 3.11.18에서 학습했으므로 두 원본 provenance를 보존합니다.
-
-이 문서는 **실험자 한 명이 9종 전체를 실행**하는 절차입니다. 아래 명령은 모두 저장소 루트의 **같은 Bash 세션**에서 실행합니다. 재접속하면 가상환경과 2절의 경로 배열을 다시 설정하세요. 이미 학습된 A·B를 다시 학습하거나 `prepare`를 실행하지 않습니다.
+CUDA 서버에서 후속 실험에 필요한 A·B 모델 9종을 새로 학습합니다. 시드는 42–46, 학습은 30 epoch이며, 모델과 시드마다 mixed 탐지기와 동물 분류기를 학습합니다. A 60개, B 30개의 체크포인트를 생성합니다.
 
 ## 0. 코드·환경 준비
 
@@ -45,74 +43,50 @@ for i in range(torch.cuda.device_count()): print(i, torch.cuda.get_device_name(i
 PYENV
 ```
 
-기준 환경과 다른 서버를 사용해야 하면 개발자에게 먼저 알려 재현 허용 오차를 확인합니다. 위 검사값을 바꿔 통과시키거나 torch를 업그레이드하지 마세요. B의 원래 Python 3.11.18 환경은 원본 provenance에 보존합니다.
+기준 환경과 다른 서버를 사용해야 하면 개발자에게 먼저 알려 재현 허용 오차를 확인합니다. 위 검사값을 바꿔 통과시키거나 torch를 업그레이드하지 마세요.
 
-## 1. 준비
+## 1. 후속 실험용 학습
 
-한 RTX 3090 서버에 다음 자료를 모으세요. 가중치가 없는 GitHub 경량 결과만으로는 실행할 수 없습니다.
+저장소의 고정 전처리 이미지와 순열 파일을 사용합니다. [사전학습 가중치 준비](DETECTION_AB_RUNBOOK.md#3-사전학습-가중치-준비와-검사)에서 B의 다운로드 절차를 따라 `weights/drct/14_acc0.9996.pth`와 `weights/sdxl/best.pth`를 준비하세요. ImageNet·CLIP 초기 가중치는 최초 실행에 내려받습니다.
 
-- 저장소의 prepared/: PNG 2,968장, manifest, protocol, SHA256SUMS.
-- 원본 runs/ad_A_v1, runs/ad_B_v1: 225개 best.pt와 각 run의 config, manifest, protocol, provenance, conditions.
-- 당시 .cache/ad_A_v1.json, .cache/ad_B_v1.json. 각 run/config.json과 내용이 같아야 합니다.
-- 팀의 전체 결과 A·B: 각각 runs/ 및 explanations/ 하위의 CSV, JSON, NPZ가 필요합니다.
-- A 학습자의 dirty 코드 상태 확인 기록: JSON의 confirmed가 true이고 actual_code_description에 실제 변경 내용/확인 근거를 기록해야 합니다. 확인 없이 true로 작성하지 마세요.
-
-학습 설정, 시드, 임계값, 표본은 수정하지 않습니다. 기준 실행 20장은 전체 manifest의 첫 20장(현재 train)이며 본 성능 평가는 test 440장, 본 지도 분석은 protocol의 96장입니다.
+기존 A·B 설정에서 학습 조건을 mixed로 지정합니다. 전처리 이미지와 순열의 SHA256을 확인하고, 최종 실행 커밋의 작업 트리가 깨끗한 상태에서 학습하세요. 사전 검사에 각 실행이 생성한 config.json과 predictions.csv가 필요하므로 run 폴더를 통째로 보관하세요.
 
 ```bash
-python -m pip check
-python -m unittest discover -s tests -v
-sha256sum -c prepared/SHA256SUMS
-sha256sum -c configs/followup/SHA256SUMS
-git status --porcelain
+set -euo pipefail
+test -z "$(git status --porcelain)"
+sha256sum --quiet -c prepared/SHA256SUMS
+sha256sum --quiet -c configs/followup/SHA256SUMS
+mkdir -p .cache runs/followup
+python - <<'PYCONFIG'
+import json
+from pathlib import Path
+for group in ('A', 'B'):
+    source = Path(f'configs/detection/worker_{group}.json')
+    config = json.loads(source.read_text())
+    config.update(manifest=str(Path('prepared/manifest.csv').resolve()),
+                  device='cuda', training_conditions=['mixed'])
+    Path(f'.cache/followup_{group}.json').write_text(json.dumps(config, indent=2) + '\n')
+PYCONFIG
+python -u -m ai_detection train --config .cache/followup_A.json \
+  --output runs/followup_A 2>&1 | tee runs/followup/train_A.log
+python -u -m ai_detection train --config .cache/followup_B.json \
+  --output runs/followup_B 2>&1 | tee runs/followup/train_B.log
 ```
 
-현재 테스트는 **53개 중 51개 통과·2개 skip**이 정상입니다(실제 1차 과제 데이터가 연결되어 있으면 skip 2개도 실행될 수 있습니다). 마지막 명령은 출력이 없어야 합니다. 코드 변경이 필요하면 개발자에게 요청하고, 변경 후 최종 커밋의 기준 결과를 다시 받으세요. 출력은 runs/ 아래에 둡니다. 출력 폴더가 이미 있으면 재사용하지 않고 중단합니다.
+## 2. 사전 검사
 
-입력 폴더는 아래 구조여야 합니다. `/data/...`는 예시 경로이며 2절에서 실제 위치로 바꿉니다.
-
-```text
-/data/runs/ad_A_v1/                 /data/runs/ad_B_v1/
-  config.json                        config.json
-  manifest.csv / protocol.json        manifest.csv / protocol.json
-  provenance.json / conditions.json   provenance.json / conditions.json
-  resnet18/seed_42/                   drct_convnext_base/seed_42/
-    detection/best.pt                   detection/best.pt
-    detection_sd14/best.pt              detection_sd14/best.pt
-    detection_sdxl/best.pt              detection_sdxl/best.pt
-    detection_flux/best.pt              detection_flux/best.pt
-    animal/best.pt                      animal/best.pt
-  ... 나머지 모델·시드도 동일          ... 나머지 모델·시드도 동일
-/data/reports/ad_A_v1/               /data/reports/ad_B_v1/
-  runs/<model>/seed_<s>/.../predictions.csv
-  explanations/<model 또는 조건별 이름>/000.json, 000.npz, ...
-/data/developer_reference/           개발자가 최종 커밋에서 생성한 기준 결과
-  provenance.json
-  task1/  task2/  task3/  task4/
-```
-
-보고서가 `A/`, `B/`라는 이름이어도 내부 구조가 같으면 해당 경로를 지정합니다. 설정 파일은 원본 `.cache/` 파일을 그대로 복사해 사용하세요. A 학습 코드 확인 JSON은 학습자가 확인한 자료를 받습니다. 필드는 `confirmed: true`, `actual_code_description: "실제 사용 코드와 변경 내용에 대한 확인 근거"`이며, 단순히 검사를 통과시키려고 작성하지 않습니다.
-
-## 2. 입력 경로 설정
-
-기본 실행 장치는 CUDA입니다. CPU에서는 `--device cpu`를 지정하세요. 아래 bash 예시에서는 경로와 장치를 실제 환경에 맞게 바꾸세요. 경로 배열을 사용해 공백도 처리합니다.
+기본 실행 장치는 CUDA입니다. 사전 검사는 이번 학습에서 생성한 90개 체크포인트를 재평가해 저장된 예측과 비교합니다.
 
 ```bash
 COMMON=(--prepared "$PWD/prepared"
-  --run-a /data/runs/ad_A_v1 --run-b /data/runs/ad_B_v1
-  --config-a /data/config/ad_A_v1.json --config-b /data/config/ad_B_v1.json
-  --permutations "$PWD/configs/followup/permutations.npz"
-  --device cuda:0)
-mkdir -p runs/followup
-set -euo pipefail
+  --run-a "$PWD/runs/followup_A" --run-b "$PWD/runs/followup_B"
+  --config-a "$PWD/runs/followup_A/config.json"
+  --config-b "$PWD/runs/followup_B/config.json"
+  --permutations "$PWD/configs/followup/permutations.npz")
 python -m ai_detection.followup preflight "${COMMON[@]}" \
-  --report-a /data/reports/ad_A_v1 --report-b /data/reports/ad_B_v1 \
-  --training-code-record /data/training_code_review.json \
   --output runs/followup/preflight 2>&1 | tee runs/followup/preflight.log
 GATE=(--preflight "$PWD/runs/followup/preflight/verified.json")
 ```
-
-preflight가 성공하면 verified.json의 passed가 true입니다. 재평가 CSV가 기존 파일과 바이트 단위로 다르거나 원본 자료가 부족하면 중단하고 팀에 전달하세요. 임계값이나 설정을 바꿔 통과시키지 마세요.
 
 ## 3. 예시 확인과 기준 재현
 
@@ -127,7 +101,7 @@ python -m ai_detection.followup verify-reference --prepared "$PWD/prepared" \
 CHECK=(--reference-check "$PWD/runs/followup/reference_verification/reference_check.json")
 ```
 
-`runs/followup/examples/index.html`에서 한 짝의 모든 조작을 팀이 확인합니다. 개발자는 reference 명령으로 기준 결과를 먼저 생성해 전달해야 합니다. 원본 체크포인트 없이 만든 모형 결과를 기준으로 사용하지 않습니다.
+`runs/followup/examples/index.html`에서 한 짝의 모든 조작을 팀이 확인합니다. 개발자는 reference 명령으로 기준 결과를 먼저 생성해 전달해야 합니다. 개발자와 실행자는 이번에 학습한 동일한 체크포인트와 최종 실행 커밋을 사용합니다. 개발자는 위 `reference` 명령의 출력 경로를 `/data/developer_reference`로 지정해 만든 폴더 전체를 전달합니다.
 
 기준 비교 후 다음 명령이 성공해야 합니다.
 
@@ -161,7 +135,7 @@ python -m ai_detection.followup task4 "${COMMON[@]}" "${GATE[@]}" "${CHECK[@]}" 
 
 작업 4는 독립적으로 실행할 수 있습니다. seed 42 실행 후 diagnostics.json의 특징·손실 검사가 실패하면 다음 시드를 진행하지 않습니다. 보정하지 말고 팀에 알리세요. 이 손실은 고정된 학습 이미지/노출 목록에 평가 전처리를 적용한 초기 및 best 모델의 교차엔트로피이며, epoch별 증강 학습 손실과 구분합니다.
 
-- 작업 1: 모델 9 × 조건 4 × 96장 = 3,456개 이미지 결과. 확률·로짓 NPZ/JSON/PNG 및 HTML. 기존 확률 지도와 허용 오차 내 일치를 검사합니다.
+- 작업 1: 모델 9 × mixed × 96장 = 864개 이미지 결과. 확률·로짓 NPZ/JSON/PNG 및 HTML.
 - 작업 2: 원본 포함 조건 90개 × 440장 × 9모델 × 5시드 = 1,782,000개 예측 행. 칸 지도 3,456개 결과 묶음.
 - 작업 3: 원본 포함 σ 조건 7개, 138,600개 예측 행. 흐림 지도 864개 결과 묶음.
 - 작업 4: 시드별 독립 run 5개, 탐지 30개·동물 30개 분류기. per_seed/summary/bootstrap/diagnostics 결과.
@@ -211,7 +185,7 @@ python -m ai_detection.followup package --prepared "$PWD/prepared" \
 | preflight | `preflight/verified.json`: `passed: true` |
 | examples | `runs/followup/examples/index.html`을 브라우저로 열어 팀이 확인 |
 | reference / verify-reference | 기준 작업 1–4 전체와 `reference_check.json`의 PASS·파일별 오차 |
-| task1 | `statistics.json`, `index.html`, 3,456개 지도 묶음 |
+| task1 | `statistics.json`, `index.html`, 864개 지도 묶음 |
 | task2 | `summary.csv/json`, `seed_summary.csv/json`, `bootstrap.json`, 예측 CSV 45개, 지도 3,456묶음 |
 | task3 | 같은 집계 파일, 예측 CSV 45개, 지도 864묶음 |
 | task4 | `diagnostics.json`의 모든 `passed: true`, `per_seed.csv`, `summary.csv/json`, `bootstrap.json`, 시드별 run 5개 |
@@ -219,8 +193,8 @@ python -m ai_detection.followup package --prepared "$PWD/prepared" \
 
 | 오류 | 조치 |
 |---|---|
-| 원본 run 또는 지도 NPZ 없음 | 학습 서버·전체 결과 ZIP에서 확보. GitHub 경량 보고서로 대체 불가 |
-| CSV 바이트 불일치 / 기존 확률 지도 불일치 | 중단하고 오류 로그·원본 provenance를 개발자에게 전달 |
+| 이번 학습의 run 또는 체크포인트 누락 | A 60개·B 30개와 두 run의 config.json·predictions.csv를 확인 |
+| 학습 예측 CSV와 재평가 결과 불일치 | 중단하고 오류 로그·원본 provenance를 개발자에게 전달 |
 | `working tree` / `Preflight no longer applies` | 커밋·입력·환경이 바뀌었는지 확인. 검사를 우회하지 말고 사전 검증부터 다시 수행 |
 | 기준 결과 오차 초과 | 본 실행 중단. `reference_check.json`과 두 환경 provenance 전달 |
 | 출력 폴더가 이미 존재 | 자동 재개·덮어쓰기 미지원. 실패 폴더와 로그는 보존하고 새 출력 경로로 단계 전체 재실행 |

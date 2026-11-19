@@ -157,49 +157,39 @@ def task1(args,rows,protocol,configs):
     from .explain import gradcam
     selected=rows[:20] if args.command=='reference' else [r for r in rows if r['image_id'] in protocol['sample_image_ids']]
     stats=[]
-    for condition in ('mixed','sd14','sdxl','flux'):
-        for name,spec,loaded,saved in models(args,configs,42,condition):
-            if args.command=='reference' and name!='resnet18': continue
-            dest=args.output/variant_name(name,condition);dest.mkdir()
-            for i,row in enumerate(selected):
-                raw,prep=image(args,row,loaded['detection']);x=normalize(raw,prep.mean,prep.std)
-                with torch.no_grad(): p=scores(loaded['detection'](x[None]),1)['probability'].item()
-                target=int(p>=saved['detection']['threshold'])
-                mean,patches=sliding_maps(loaded['detection'],x,target,return_patches=True)
-                blur=sliding_maps(loaded['detection'],x,target,True)
-                animal=sliding_maps(loaded['animal'],x,ANIMALS.index(row['animal']))
-                cam={}
-                for score in SCORES:
-                    cam[score]=gradcam(loaded['detection'],x[None],target,
-                        loaded['detection'].get_submodule(spec['cam_layer']),spec.get('cam_layout','nchw'),score=score)
-                arrays={};record={**row,'model':name,'training_condition':condition,'prediction':target,'ai_probability':p}
-                for score in SCORES:
-                    suffix='' if score=='probability' else '_logit'
-                    arrays['patches'+suffix]=patches[score]
-                    for key,m in [('occlusion',mean),('blur_occlusion',blur),('animal_occlusion',animal),('gradcam',cam)]:
-                        arrays[key+suffix]=m[score]
-                    record['statistics'+suffix]={'task_comparison':compare_maps(mean[score],animal[score]),
-                        'occlusion_fill_comparison':compare_maps(mean[score],blur[score]),
-                        'method_comparison':compare_maps(mean[score],cam[score]),'concentration':concentration(mean[score])}
-                    from .followup_core import sliding_masks
-                    for mode,mask in [('pixel',None),('sliding',list(sliding_masks()))]:
-                        key=f'{row["image_id"]}|{name}|{condition}|occlusion_mean.{mode}'
-                        record['statistics'+suffix]['removal_'+mode]=removal(loaded['detection'],x,target,mean[score],key,mask,score)[score]
-                record.update(record['statistics'])
-                record['deletion']=record['statistics']['removal_pixel']
-                if args.command=='task1':
-                    gate=json.loads(args.preflight.read_text())
-                    report=Path(gate['reports']['A' if name in configs[0]['models'] else 'B'])
-                    old_dir=report/'explanations'/variant_name(name,condition)
-                    matches=[p for p in old_dir.glob('*.json') if json.loads(p.read_text()).get('image_id')==row['image_id']]
-                    if len(matches)!=1:raise ValueError('Original map identity missing')
-                    with np.load(matches[0].with_suffix('.npz'),allow_pickle=False) as old:
-                        for k in ('occlusion','blur_occlusion','animal_occlusion','gradcam'):
-                            if not np.allclose(old[k],arrays[k],atol=1e-5,rtol=0):raise ValueError('Legacy probability map differs: '+k)
-                stem=dest/f'{i:03d}';np.savez_compressed(str(stem)+'.npz',**arrays);write_json(str(stem)+'.json',record)
-                render(str(stem)+'.png',raw,[('mean',raw,mean),('blur',raw,blur),('animal',raw,animal),('CAM',raw,cam)])
-                stats.append(record)
-            print('task1',name,condition,'complete',flush=True)
+    condition='mixed'
+    for name,spec,loaded,saved in models(args,configs,42,condition):
+        dest=args.output/variant_name(name,condition);dest.mkdir()
+        for i,row in enumerate(selected):
+            raw,prep=image(args,row,loaded['detection']);x=normalize(raw,prep.mean,prep.std)
+            with torch.no_grad(): p=scores(loaded['detection'](x[None]),1)['probability'].item()
+            target=int(p>=saved['detection']['threshold'])
+            mean,patches=sliding_maps(loaded['detection'],x,target,return_patches=True)
+            blur=sliding_maps(loaded['detection'],x,target,True)
+            animal=sliding_maps(loaded['animal'],x,ANIMALS.index(row['animal']))
+            cam={}
+            for score in SCORES:
+                cam[score]=gradcam(loaded['detection'],x[None],target,
+                    loaded['detection'].get_submodule(spec['cam_layer']),spec.get('cam_layout','nchw'),score=score)
+            arrays={};record={**row,'model':name,'training_condition':condition,'prediction':target,'ai_probability':p}
+            for score in SCORES:
+                suffix='' if score=='probability' else '_logit'
+                arrays['patches'+suffix]=patches[score]
+                for key,m in [('occlusion',mean),('blur_occlusion',blur),('animal_occlusion',animal),('gradcam',cam)]:
+                    arrays[key+suffix]=m[score]
+                record['statistics'+suffix]={'task_comparison':compare_maps(mean[score],animal[score]),
+                    'occlusion_fill_comparison':compare_maps(mean[score],blur[score]),
+                    'method_comparison':compare_maps(mean[score],cam[score]),'concentration':concentration(mean[score])}
+                from .followup_core import sliding_masks
+                for mode,mask in [('pixel',None),('sliding',list(sliding_masks()))]:
+                    key=f'{row["image_id"]}|{name}|{condition}|occlusion_mean.{mode}'
+                    record['statistics'+suffix]['removal_'+mode]=removal(loaded['detection'],x,target,mean[score],key,mask,score)[score]
+            record.update(record['statistics'])
+            record['deletion']=record['statistics']['removal_pixel']
+            stem=dest/f'{i:03d}';np.savez_compressed(str(stem)+'.npz',**arrays);write_json(str(stem)+'.json',record)
+            render(str(stem)+'.png',raw,[('mean',raw,mean),('blur',raw,blur),('animal',raw,animal),('CAM',raw,cam)])
+            stats.append(record)
+        print('task1',name,condition,'complete',flush=True)
     write_json(args.output/'statistics.json',stats);gallery(args.output)
 
 
@@ -250,7 +240,7 @@ def examples(args,rows,bank):
 def parser():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('command',choices=['permutations','task1','task2','task3','reference','task4','preflight','verify-reference','examples','package'])
-    for key in ('prepared','run-a','run-b','config-a','config-b','permutations','task1-results','preflight','reference-check','training-code-record','report-a','report-b','reference','candidate','output'):
+    for key in ('prepared','run-a','run-b','config-a','config-b','permutations','task1-results','preflight','reference-check','reference','candidate','output'):
         p.add_argument('--'+key,type=Path,required=key in ('prepared','output'))
     p.add_argument('--device',default='cuda',help='PyTorch device (default: cuda)')
     return p

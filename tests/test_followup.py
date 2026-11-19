@@ -116,13 +116,15 @@ class FollowupTests(unittest.TestCase):
             Image.fromarray(np.random.default_rng(7).integers(0,256,(224,224,3),dtype=np.uint8)).save(root/'x.png')
             row={'image_id':'real_pair','pair_id':'pair','source':'real','animal':'dog','path':'x.png','split':'test'}
             det=Probe(create_backbone(),2).eval();animal=Probe(create_backbone(),8).eval()
-            args=SimpleNamespace(command='reference',output=out,prepared=root,device='cpu')
+            args=SimpleNamespace(command='task1',output=out,prepared=root,device='cpu')
             spec={'cam_layer':'backbone.encoder.0'}
             with patch('ai_detection.followup.models',return_value=[('resnet18',spec,{'detection':det,'animal':animal},{'detection':{'threshold':.5}})]):
                 task1(args,[row],{'sample_image_ids':['real_pair']},[])
             with np.load(out/'resnet18/000.npz') as z:
                 self.assertIn('occlusion_logit',z.files);self.assertIn('patches',z.files)
             record=json.loads((out/'resnet18/000.json').read_text())
+            self.assertEqual(record['training_condition'], 'mixed')
+            self.assertEqual(len(list(out.rglob('*.npz'))), 1)
             self.assertIn('deletion',record);self.assertIn('statistics_logit',record)
             self.assertTrue((out/'index.html').exists())
 
@@ -202,21 +204,19 @@ class FollowupTests(unittest.TestCase):
         import json
         from ai_detection.followup_contract import validate_task
         from ai_detection.manifest import inspect
-        from ai_detection.conditions import variant_name
         prepared=Path(__file__).resolve().parents[1]/'prepared'
         rows,_=inspect(prepared/'manifest.csv')
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);(root/'provenance.json').write_text('{}');(root/'index.html').write_text('gallery')
-            (root/'statistics.json').write_text(json.dumps([{}]*80))
+            (root/'statistics.json').write_text(json.dumps([{}]*20))
             arrays={k+s:np.zeros((169,3) if k=='patches' else (224,224),dtype=np.float32)
                 for k in ('occlusion','blur_occlusion','animal_occlusion','gradcam','patches') for s in ('','_logit')}
-            for condition in ('mixed','sd14','sdxl','flux'):
-                folder=root/variant_name('resnet18',condition);folder.mkdir()
-                for i,row in enumerate(rows[:20]):
-                    stem=folder/f'{i:03d}'
-                    stem.with_suffix('.json').write_text(json.dumps({'model':'resnet18','image_id':row['image_id'],'training_condition':condition}))
-                    stem.with_suffix('.png').write_bytes(b'figure')
-                    np.savez_compressed(stem.with_suffix('.npz'),**arrays)
+            folder=root/'resnet18';folder.mkdir()
+            for i,row in enumerate(rows[:20]):
+                stem=folder/f'{i:03d}'
+                stem.with_suffix('.json').write_text(json.dumps({'model':'resnet18','image_id':row['image_id'],'training_condition':'mixed'}))
+                stem.with_suffix('.png').write_bytes(b'figure')
+                np.savez_compressed(stem.with_suffix('.npz'),**arrays)
             validate_task(root,'task1',prepared,True)
             sidecar=root/'resnet18/000.json';content=sidecar.read_bytes();sidecar.unlink()
             with self.assertRaises(ValueError):validate_task(root,'task1',prepared,True)

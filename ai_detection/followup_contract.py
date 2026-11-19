@@ -5,7 +5,6 @@ import json
 from pathlib import Path
 import numpy as np
 from .manifest import inspect
-from .conditions import variant_name
 from .followup_core import conditions,SIGMAS
 
 
@@ -38,12 +37,12 @@ def validate_task(root,task,prepared,reference=False):
     if task in ('task1','task2','task3'):
         required(root,['statistics.json','index.html'])
         stats=json.loads((root/'statistics.json').read_text())
-        multiplier=4 if task in ('task1','task2') else 1
+        multiplier=4 if task=='task2' else 1
         if len(stats)!=len(ids)*len(models)*multiplier:raise ValueError('Incomplete map statistics')
         expected=set()
         for model in models:
             for r in sample:
-                variants=('mixed','sd14','sdxl','flux') if task=='task1' else ((112,56,32,16) if task=='task2' else (0,))
+                variants=('mixed',) if task=='task1' else ((112,56,32,16) if task=='task2' else (0,))
                 for v in variants:expected.add((model,r['image_id'],v))
             if task!='task1':required(root/model/'maps',['index.html'])
         seen=set()

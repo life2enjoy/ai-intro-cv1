@@ -10,37 +10,42 @@ from .followup import sha
 
 
 def preflight(args,rows,protocol,configs):
-    if args.training_code_record is None:
-        raise ValueError('--training-code-record must identify the reviewed A dirty training state')
-    review=json.loads(args.training_code_record.read_text())
-    if review.get('confirmed') is not True or not review.get('actual_code_description'):
-        raise ValueError('Training code state has not been confirmed by the original operator')
-    checks=[];checkpoint_hashes={}
-    for label,run,cfg,report in [('A',args.run_a,args.config_a,args.report_a),('B',args.run_b,args.config_b,args.report_b)]:
-        if report is None:raise ValueError('Both original full reports are required')
-        reeval=args.output/label
-        effective=json.loads(cfg.read_text());effective['device']=args.device;effective['manifest']=str((args.prepared/'manifest.csv').resolve())
-        effective_path=args.output/f'effective_{label}.json';write_json(effective_path,effective)
-        evaluate_run(effective_path,run,reeval)
-        for checkpoint in run.glob('*/seed_*/*/best.pt'):checkpoint_hashes[str(checkpoint.resolve())]=sha(checkpoint)
-        predictions=list(reeval.rglob('predictions.csv'))
-        expected_count=len(json.loads(cfg.read_text())['models'])*25
-        if len(predictions)!=expected_count:raise ValueError('Incomplete original checkpoint collection')
-        for prediction in predictions:
-            expected=report/'runs'/prediction.relative_to(reeval)
-            if not expected.is_file() or prediction.read_bytes()!=expected.read_bytes():
-                raise ValueError(f'Original predictions differ: {expected}')
-            checks.append({'path':str(expected),'sha256':sha(expected)})
-        from .conditions import variant_name
-        for name in json.loads(cfg.read_text())['models']:
-            for condition in ('mixed','sd14','sdxl','flux'):
-                folder=report/'explanations'/variant_name(name,condition)
-                records=list(folder.glob('*.json'))
-                ids=[json.loads(p.read_text()).get('image_id') for p in records]
-                if len(ids)!=96 or set(ids)!=set(protocol['sample_image_ids']) or any(not p.with_suffix('.npz').is_file() for p in records):
-                    raise ValueError(f'Full original numerical maps missing: {folder}')
-    write_json(args.output/'verified.json',{'passed':True,'checks':checks,'checkpoint_hashes':checkpoint_hashes,'training_code_record':review,
-        'reports':{'A':str(args.report_a.resolve()),'B':str(args.report_b.resolve())},'input_provenance':json.loads((args.output/'provenance.json').read_text())})
+    from .conditions import configured_conditions
+    from .followup_contract import digest
+    repo = Path(__file__).resolve().parents[1]
+    checks = []
+    checkpoint_hashes = {}
+    for label, run, cfg in zip(('A', 'B'), (args.run_a, args.run_b), configs):
+        template = json.loads((repo / f'configs/detection/worker_{label}.json').read_text())
+        if (cfg['models'] != template['models'] or cfg['seeds'] != protocol['seeds']
+                or cfg['epochs'] != protocol['epochs'] or configured_conditions(cfg) != ['mixed']
+                or any(cfg[key] != template[key] for key in ('batch_size', 'learning_rate'))):
+            raise ValueError(f'Run {label} does not match the mixed follow-up training configuration')
+        expected = {Path(name) / f'seed_{seed}' / task / 'best.pt'
+                    for name in cfg['models'] for seed in cfg['seeds']
+                    for task in ('detection', 'animal')}
+        actual = {p.relative_to(run) for p in run.glob('*/seed_*/*/best.pt')}
+        if actual != expected:
+            raise ValueError(f'Run {label} has missing or unexpected checkpoints')
+        for relative in sorted(expected):
+            path = run / relative
+            checkpoint_hashes[str(path.resolve())] = digest(path)
+        reeval = args.output / label
+        effective = {**cfg, 'device': args.device,
+                     'manifest': str((args.prepared / 'manifest.csv').resolve())}
+        effective_path = args.output / f'effective_{label}.json'
+        write_json(effective_path, effective)
+        evaluate_run(effective_path, run, reeval)
+        for relative in sorted(expected):
+            prediction = relative.with_name('predictions.csv')
+            original = run / prediction
+            if not original.is_file() or (reeval / prediction).read_bytes() != original.read_bytes():
+                raise ValueError(f'Training predictions differ: {original}')
+            checks.append({'path': str(original), 'sha256': sha(original)})
+    write_json(args.output / 'verified.json', {
+        'passed': True, 'checks': checks, 'checkpoint_hashes': checkpoint_hashes,
+        'input_provenance': json.loads((args.output / 'provenance.json').read_text()),
+    })
 
 
 def require_gate(args):
