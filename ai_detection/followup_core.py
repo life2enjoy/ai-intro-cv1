@@ -133,14 +133,14 @@ def drops(model, x, target, masks, blur=False):
         result = scores(model(batch),target)
         for s in SCORES:
             values[s].extend((base[s]-result[s]).cpu().tolist())
-    return {s: np.array(v) for s,v in values.items()}
+    return {s: np.array(v,dtype=np.float32) for s,v in values.items()}
 
 
 def sliding_maps(model,x,target,blur=False,return_patches=False):
     masks = list(sliding_masks())
     d = drops(model,x,target,masks,blur)
-    count = np.stack([m.numpy() for m in masks]).sum(0)
-    maps = {s: sum(v*m.numpy() for v,m in zip(d[s],masks))/count for s in SCORES}
+    count = np.stack([m.numpy() for m in masks]).sum(0,dtype=np.float32)
+    maps = {s: sum(v*m.numpy().astype(np.float32) for v,m in zip(d[s],masks))/count for s in SCORES}
     if return_patches:
         positions=[(t,l) for t in range(0,193,16) for l in range(0,193,16)]
         return maps,{s:np.array([(t,l,float(v)) for (t,l),v in zip(positions,d[s])]) for s in SCORES}
@@ -152,7 +152,7 @@ def removal(model,x,target,heat,key,masks=None,score_name=None,cell_values=None)
     if masks is None:
         selected = top_mask(heat)
         if selected is None:
-            return {'reason': 'constant_map' if np.ptp(heat)==0 else 'insufficient_positive_pixels'}
+            return {s:{'reason': 'constant_map' if np.ptp(heat)==0 else 'insufficient_positive_pixels'} for s in ([score_name] if score_name else SCORES)}
         k = int(selected.sum()); n = selected.size
         def mask(indices):
             m = torch.zeros(n,dtype=torch.bool); m[indices] = True

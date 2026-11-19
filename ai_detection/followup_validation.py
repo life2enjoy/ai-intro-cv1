@@ -63,8 +63,12 @@ def require_gate(args):
 
 def compare_reference(args):
     if args.reference is None or args.candidate is None:raise ValueError('Supply --reference and --candidate')
+    from .followup_contract import validate_reference
+    validate_reference(args.reference,args.prepared)
+    validate_reference(args.candidate,args.prepared)
     args.output.mkdir(parents=True,exist_ok=False)
     compared=[];errors=[]
+    json_maximum=[0.]
     def compare(a,b,label,tolerance=5e-5):
         if isinstance(a,dict):
             if not isinstance(b,dict) or a.keys()!=b.keys():errors.append(label+': keys');return
@@ -73,6 +77,7 @@ def compare_reference(args):
             if not isinstance(b,list) or len(a)!=len(b):errors.append(label+': length');return
             for i,(x,y) in enumerate(zip(a,b)):compare(x,y,label+f'/{i}',tolerance)
         elif isinstance(a,(int,float)) and not isinstance(a,bool):
+            if isinstance(b,(int,float)) and np.isfinite([a,b]).all():json_maximum[0]=max(json_maximum[0],abs(a-b))
             if not isinstance(b,(int,float)) or not np.isfinite([a,b]).all():errors.append(label)
             elif any(k in label.split('/')[-1] for k in ('probability','logit','p_','drop')):
                 if abs(a-b)>1e-5:errors.append(label)
@@ -90,7 +95,10 @@ def compare_reference(args):
                     if a[key].shape!=b[key].shape:errors.append(label+'/'+key+': shape');continue
                     delta=np.abs(a[key]-b[key]);maximum=max(maximum,float(delta.max(initial=0)))
                     if not np.isfinite(delta).all() or maximum>1e-5:errors.append(label+'/'+key)
-        elif p.suffix=='.json':compare(json.loads(p.read_text()),json.loads(q.read_text()),label)
+        elif p.suffix=='.json':
+            json_maximum[0]=0.
+            compare(json.loads(p.read_text()),json.loads(q.read_text()),label)
+            maximum=json_maximum[0]
         else:
             a=list(csv.DictReader(p.open()));b=list(csv.DictReader(q.open()))
             if len(a)!=len(b):errors.append(label+': rows');continue
@@ -102,12 +110,13 @@ def compare_reference(args):
                         if not np.isfinite(delta) or (round(float(x[k]),4)!=round(float(y[k]),4) if p.name in ('summary.csv','seed_summary.csv','per_permutation.csv','per_seed.csv') else delta>1e-5):errors.append(f'{label}/{i}/{k}')
                     except (ValueError,TypeError):
                         if x[k]!=y[k]:errors.append(f'{label}/{i}/{k}')
-        compared.append({'path':label,'maximum_array_or_csv_error':maximum})
+        compared.append({'path':label,'maximum_absolute_error':maximum})
     provenance=json.loads((args.reference/'provenance.json').read_text())
     candidate=json.loads((args.candidate/'provenance.json').read_text())
     if provenance['git']['git_commit_hash']!=candidate['git']['git_commit_hash']:errors.append('Different code commits')
     if not paths:errors.append('Empty reference')
     record={'passed':not errors,'commit':provenance['git']['git_commit_hash'],'compared':compared,'errors':errors,'candidate_environment':candidate['environment'],
+        'reference_path':str(args.reference.resolve()),'candidate_path':str(args.candidate.resolve()),
         'candidate_inputs':{k:candidate[k] for k in ('manifest_sha256','protocol_sha256','permutations_sha256','inputs')}}
     write_json(args.output/'reference_check.json',record)
     if errors:raise ValueError('Reference differs; see reference_check.json')
@@ -119,22 +128,17 @@ def package(args):
     if source is None:raise ValueError('Supply --candidate handoff root')
     if any(not (source/k).exists() for k in required):raise ValueError('Incomplete handoff root')
     if not json.loads((source/'reference_check.json').read_text()).get('passed'):raise ValueError('Reference check has not passed')
+    from .followup_contract import validate_task
+    provenances=[]
     for task in required[:4]:
-        if not (source/task/'provenance.json').exists():raise ValueError('Missing task provenance')
-        if not (source/task/'summary.json' if task!='task1' else source/task/'statistics.json').exists():raise ValueError('Missing task results')
-    for task,count in [('task1',3456),('task2',3456),('task3',864)]:
-        root=source/task
-        stats=json.loads((root/'statistics.json').read_text())
-        if len(stats)!=count or len(list(root.rglob('*.npz')))!=count or len(list(root.rglob('*.png')))!=count:
-            raise ValueError(f'Incomplete maps: {task}')
-    for task,n in [('task2',39600),('task3',3080)]:
-        paths=list((source/task).glob('*/seed_*/predictions.csv'))
-        if len(paths)!=45:raise ValueError('Incomplete evaluation models/seeds')
-        for p in paths:
-            with p.open() as f:
-                if sum(1 for _ in csv.DictReader(f))!=n:raise ValueError(f'Incomplete predictions: {p}')
-    if len(list((source/'task4').glob('seed_*/*/seed_*/*/predictions.csv')))!=60:
-        raise ValueError('Incomplete random-control predictions')
+        validate_task(source/task,task,args.prepared)
+        provenances.append(json.loads((source/task/'provenance.json').read_text()))
+    check=json.loads((source/'reference_check.json').read_text())
+    for provenance in provenances:
+        if check['commit']!=provenance['git']['git_commit_hash']:raise ValueError('Mixed code commits in handoff')
+        if provenance['permutations_sha256']!=sha(args.permutations):raise ValueError('Wrong permutation archive')
+        for key in ('manifest_sha256','protocol_sha256','permutations_sha256','inputs'):
+            if provenance[key]!=check['candidate_inputs'][key]:raise ValueError('Mixed reference/task inputs')
     if args.output.exists():raise FileExistsError(args.output)
     files=[p for p in source.rglob('*') if p.is_file() and p.suffix not in ('.pt','.pth') and 'weights' not in p.relative_to(source).parts]
     with zipfile.ZipFile(args.output,'x',compression=zipfile.ZIP_DEFLATED) as z:

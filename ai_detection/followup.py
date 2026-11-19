@@ -76,7 +76,7 @@ def inputs(args):
     rows,_=inspect(args.prepared/'manifest.csv')
     protocol=json.loads((args.prepared/'protocol.json').read_text())
     validate_protocol(args.prepared/'manifest.csv',rows,protocol)
-    subprocess.run(['sha256sum','--quiet','-c',str(args.prepared/'SHA256SUMS')],check=True,
+    subprocess.run(['sha256sum','--quiet','-c',str((args.prepared/'SHA256SUMS').resolve())],check=True,
                    cwd=args.prepared.resolve().parent)
     configs=[]
     for run,config in ((args.run_a,args.config_a),(args.run_b,args.config_b)):

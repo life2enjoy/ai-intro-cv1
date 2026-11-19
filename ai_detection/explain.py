@@ -9,12 +9,20 @@ def probability(model, x, target):
     return model(x).softmax(1)[:, target]
 
 
+def target_score(model,x,target,score='probability'):
+    if score=='probability':return probability(model,x,target)
+    if score=='logit':
+        from .followup_core import scores
+        return scores(model(x),target)['logit']
+    raise ValueError('Unknown explanation score')
+
+
 @torch.no_grad()
-def occlusion(model, x, target, blur=False):
+def occlusion(model, x, target, blur=False, score='probability'):
     if x.shape != (1, 3, 224, 224):
         raise ValueError('Expected one normalized 224x224 RGB input')
     model.eval()
-    base = probability(model, x, target).item()
+    base = target_score(model, x, target, score).item()
     fill = gaussian_blur(x, [31, 31], [8., 8.]) if blur else x.mean((-2, -1), keepdim=True).expand_as(x)
     total = torch.zeros((224, 224), device=x.device)
     count = torch.zeros_like(total)
@@ -23,7 +31,7 @@ def occlusion(model, x, target, blur=False):
         for left in range(0, 193, 16):
             masked = x.clone()
             masked[:, :, top:top+32, left:left+32] = fill[:, :, top:top+32, left:left+32]
-            drop = base - probability(model, masked, target).item()
+            drop = base - target_score(model, masked, target, score).item()
             total[top:top+32, left:left+32] += drop
             count[top:top+32, left:left+32] += 1
             patches.append((top, left, drop))
@@ -93,16 +101,16 @@ def compare_maps(a, b):
 
 
 @torch.no_grad()
-def deletion(model, x, target, heat, repeats=100):
+def deletion(model, x, target, heat, repeats=100, score='probability'):
     model.eval()
     mask = top_mask(heat)
     if mask is None:
         return {'reason': 'constant_map' if np.ptp(heat) == 0 else 'insufficient_positive_pixels'}
-    base = probability(model, x, target).item()
+    base = target_score(model, x, target, score).item()
     fill = x.mean((-2, -1), keepdim=True).expand_as(x)
     def drop(m):
         m = torch.as_tensor(m, device=x.device)[None, None]
-        return base - probability(model, torch.where(m, fill, x), target).item()
+        return base - target_score(model, torch.where(m, fill, x), target, score).item()
     rng = np.random.default_rng(42)
     random_drops = []
     for _ in range(repeats):
@@ -112,8 +120,10 @@ def deletion(model, x, target, heat, repeats=100):
     return {'top_drop': drop(mask), 'random_drops': random_drops, 'random_mean': float(np.mean(random_drops))}
 
 
-def export_run(config_path, run_dir, output):
+def export_run(config_path, run_dir, output, score='probability'):
     """Explain representative seed, saving numeric maps and comparison figures."""
+    if score=='logit':score='both'
+    if score not in ('probability','both'):raise ValueError('Choose probability or both; probability names are preserved')
     import json
     from pathlib import Path
     import matplotlib
@@ -135,7 +145,8 @@ def export_run(config_path, run_dir, output):
     write_json(output / 'provenance.json', {
         'training_inputs': json.loads((Path(run_dir) / 'provenance.json').read_text(encoding='utf-8')),
         'run_config_sha256': hashlib.sha256((Path(run_dir)/'config.json').read_bytes()).hexdigest(),
-        'sample_image_ids': protocol['sample_image_ids'], 'representative_seed': 42})
+        'sample_image_ids': protocol['sample_image_ids'], 'representative_seed': 42,
+        **({'score_mode':score} if score!='probability' else {})})
     index, all_stats = [], []
     import html
     device = torch.device(config.get('device', 'cpu'))
@@ -182,10 +193,30 @@ def export_run(config_path, run_dir, output):
                 panels.append(('Grad-CAM', cam))
             else:
                 stats['gradcam_unavailable'] = 'cam_layer not configured'
+            if score=='both':
+                extra=[]
+                for key,task_name,t,blur_fill in [('occlusion','detection',target,False),('blur_occlusion','detection',target,True),('animal_occlusion','animal',animal,False)]:
+                    value,positions=occlusion(models[task_name],x,t,blur=blur_fill,score='logit')
+                    arrays[key+'_logit']=value;extra.append((key+' (logit)',value))
+                    if key=='occlusion':arrays['patches_logit']=positions
+                if spec.get('cam_layer'):
+                    value=gradcam(models['detection'],x,target,models['detection'].get_submodule(spec['cam_layer']),spec.get('cam_layout','nchw'),score='logit')
+                    arrays['gradcam_logit']=value;extra.append(('Grad-CAM (logit)',value))
+                stats['task_comparison_logit']=compare_maps(arrays['occlusion_logit'],arrays['animal_occlusion_logit'])
+                stats['occlusion_fill_comparison_logit']=compare_maps(arrays['occlusion_logit'],arrays['blur_occlusion_logit'])
+                stats['deletion_logit']=deletion(models['detection'],x,target,arrays['occlusion_logit'],score='logit')
+                if 'gradcam_logit' in arrays:stats['method_comparison_logit']=compare_maps(arrays['occlusion_logit'],arrays['gradcam_logit'])
+                panels.extend(extra)
             from PIL import Image
             with Image.open(manifest.parent / row['path']) as image:
                 rgb = np.asarray(image.convert('RGB'))
-            fig, axes = plt.subplots(1, len(panels)+1, figsize=(4*(len(panels)+1), 4))
+            if score=='both':
+                half=len(panels)//2
+                fig,grid=plt.subplots(2,half+1,figsize=(4*(half+1),8),squeeze=False)
+                axes=[grid[0,0],*grid[0,1:],*grid[1,1:]]
+                grid[1,0].imshow(rgb);grid[1,0].axis('off')
+            else:
+                fig, axes = plt.subplots(1, len(panels)+1, figsize=(4*(len(panels)+1), 4))
             axes[0].imshow(rgb); axes[0].set_title(f'{row["image_id"]} ({row["source"]})\nP(AI)={p:.3f}, predicted={"AI" if target else "real"}')
             for ax, (title, data) in zip(axes[1:], panels):
                 ax.imshow(rgb)

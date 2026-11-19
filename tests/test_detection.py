@@ -199,6 +199,11 @@ class ArtifactTests(unittest.TestCase):
             export_run(root/'config.json',root/'runs',root/'explanation')
             self.assertTrue((root/'explanation/dummy/000.png').is_file())
             self.assertTrue((root/'explanation/dummy/000.npz').is_file())
+            export_run(root/'config.json',root/'runs',root/'dual_explanation',score='logit')
+            with np.load(root/'explanation/dummy/000.npz') as old, np.load(root/'dual_explanation/dummy/000.npz') as dual:
+                for key in old.files:np.testing.assert_array_equal(old[key],dual[key])
+                self.assertIn('occlusion_logit',dual.files)
+                self.assertIn('gradcam_logit',dual.files)
             result=json.loads((root/'explanation/dummy/000.json').read_text())
             self.assertEqual(result['image_id'],'test_0')
             self.assertIn('method_comparison',result)

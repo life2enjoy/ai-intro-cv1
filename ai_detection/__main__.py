@@ -74,6 +74,7 @@ def main():
     parser.add_argument('--checkpoint', type=Path)
     parser.add_argument('--training-conditions', nargs='+', choices=['mixed','sd14','sdxl','flux'], help='metadata baseline training conditions; neural probes use config JSON')
     parser.add_argument('--output', type=Path)
+    parser.add_argument('--score',choices=['probability','logit','both'],default='probability',help='explain: preserve probability outputs; optionally add logit panels')
     args = parser.parse_args()
     if args.command == 'evaluate':
         if args.config is None or args.run_dir is None or args.output is None:
@@ -109,7 +110,7 @@ def main():
         if args.config is None or args.run_dir is None or args.output is None:
             parser.error('explain requires --config, --run-dir and --output')
         from .explain import export_run
-        export_run(args.config, args.run_dir, args.output)
+        export_run(args.config, args.run_dir, args.output, **({'score':args.score} if args.score!='probability' else {}))
         return
     if args.command == 'train':
         if args.config is None or args.output is None:

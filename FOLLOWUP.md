@@ -87,9 +87,21 @@ python -m ai_detection.followup task4 "${COMMON[@]}" "${GATE[@]}" "${CHECK[@]}" 
 
 소요 시간은 실제 GPU 기준 실행 전에는 확정할 수 없습니다. reference 실행 로그의 시간을 측정한 뒤 평가·지도·학습을 나눠 추정하세요. 지도 제거 검증과 2,000회 부트스트랩 때문에 단순 forward 시간만으로 예상하면 안 됩니다. 배치를 줄이거나 조건을 생략해 시간을 맞추지 마세요.
 
+기존 명령도 기본 확률 동작을 유지합니다. `python -m ai_detection explain ... --score both` 또는 `--score logit`을 지정하면 기존 확률 이름을 유지하면서 `_logit` 배열·통계와 두 줄 그림을 추가합니다. 정식 후속 실험은 위의 `followup task1` 명령을 사용해야 고정 시드 파일·배치 32·제거 검증·기준 검사까지 적용됩니다.
+
 ## 5. 전달
 
-각 작업이 예외 없이 종료되고 예상 행/지도 수, diagnostics, provenance를 확인하세요. 실행 로그를 모으고 reference_check.json을 handoff 루트에 복사하세요. handoff 루트에는 task1/…task4/ 결과와 execution.log가 있어야 합니다.
+각 작업이 예외 없이 종료되고 예상 행/지도 수, diagnostics, provenance를 확인하세요. 실행 로그를 모으고 reference_check.json을 handoff 루트에 복사하세요. 예를 들어 아래처럼 결과와 로그를 모읍니다(대상 폴더는 새로 만드세요).
+
+```bash
+mkdir /data/handoff
+cp -a runs/followup/task1 runs/followup/task2 runs/followup/task3 runs/followup/task4 /data/handoff/
+cp runs/followup/reference_verification/reference_check.json /data/handoff/
+cp runs/followup/*.log /data/handoff/
+cat runs/followup/preflight.log runs/followup/reference.log runs/followup/task1.log runs/followup/task2.log runs/followup/task3.log runs/followup/task4.log > /data/handoff/execution.log
+```
+
+ handoff 루트에는 task1/…task4/ 결과와 execution.log가 있어야 합니다.
 
 ```bash
 python -m ai_detection.followup package --prepared "$PWD/prepared" \
@@ -98,3 +110,5 @@ python -m ai_detection.followup package --prepared "$PWD/prepared" \
 ```
 
 필수 결과가 빠지면 패키징이 실패합니다. ZIP은 best.pt와 weights/를 제외하며, 순열과 SHA256SUMS를 포함합니다. 사용한 커밋 해시는 각 provenance에 기록됩니다. 최종 ZIP과 실행 커밋을 팀에 전달하세요.
+
+기준 비교는 작업 1–4의 전체 기준 산출물을 검사한 뒤 실행합니다. 부분 실행 결과는 승인하지 않습니다. reference_check.json에는 파일별 실제 maximum_absolute_error를 기록합니다. ZIP 생성도 지도별 JSON·PNG·NPZ, HTML, 예측의 고유 이미지·조건 조합, 집계 CSV/JSON, 학습 기록과 진단 결과를 검사하며 파일이 빠지면 중단합니다.
