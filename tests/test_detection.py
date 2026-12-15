@@ -175,7 +175,7 @@ class ArtifactTests(unittest.TestCase):
             with (root/'manifest.csv').open('w',newline='') as f:
                 w=csv.DictWriter(f,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
             (root/'protocol.json').write_text(json.dumps({'train_exposures':['train_0']*3+['train_1'],'sample_image_ids':['test_0']}))
-            config={'manifest':str(root/'manifest.csv'),'seeds':[42],'epochs':1,'batch_size':2,
+            config={'manifest':str(root/'manifest.csv'),'device':'cpu','seeds':[42],'epochs':1,'batch_size':2,
                     'models':{'dummy':{'factory':'animal_training.dummy:create_backbone','kwargs':{},'cam_layer':'backbone.encoder.0'}}}
             (root/'config.json').write_text(json.dumps(config))
             from ai_detection.experiment import Images
@@ -263,7 +263,7 @@ class GeneratorConditionTests(unittest.TestCase):
                 writer=csv.DictWriter(f,fieldnames=list(rows[0]));writer.writeheader();writer.writerows(rows)
             protocol={'train_exposures':['train_real']*9+['train_sd14','train_sdxl','train_flux'], 'sample_image_ids':['test_real']}
             (root/'protocol.json').write_text(json.dumps(protocol))
-            config={'manifest':str(root/'manifest.csv'),'seeds':[42],'epochs':1,'batch_size':4,
+            config={'manifest':str(root/'manifest.csv'),'device':'cpu','seeds':[42],'epochs':1,'batch_size':4,
                     'training_conditions':['mixed','sd14','sdxl','flux'],
                     'models':{'dummy':{'factory':'animal_training.dummy:create_backbone','kwargs':{},'cam_layer':'backbone.encoder.0'}}}
             (root/'config.json').write_text(json.dumps(config))
