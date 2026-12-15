@@ -2,10 +2,10 @@
 
 이 문서는 1차 과제의 annotation.csv·label.csv 데이터 형식과 animal_training 명령을 보존합니다.
 과거 환경·경로·데이터 통계가 포함된 보관 문서입니다.
-현재 dataset/manifest.csv로 A–D 실험을 실행할 때는 [실행용 README](README.md)를 따르세요.
+현재 dataset/manifest.csv로 A–D 실험을 실행할 때는 [실행 안내](RUNNING.md)를 따르세요.
 
 이 프레임워크는 dataset, DataLoader, classification head, 학습, 평가, checkpoint를 제공합니다.
-**이 브랜치는 모델별 백본 6종과 별도 AI 생성 이미지 탐지 A–D 파이프라인을 제공합니다.**
+**현재 저장소는 모델별 백본 6종과 별도 AI 생성 이미지 탐지 A–D 파이프라인을 제공합니다.**
 
 
 ```text
@@ -133,7 +133,7 @@ Group/실험 ID 기본값은 UTC 시간 + 무작위 suffix입니다. 지정한 �
 현재 VESSL checkout은 `/root/ai_intro_cv1`, 데이터는 `/root/dataset`이므로 `--data-root ../dataset`을 사용합니다.
 
 `configs/default.json`의 기본 factory는 `team_backbones.resnet18:create_backbone`입니다.
-**이 브랜치에는 `team_backbones.resnet18`이 포함되어 있습니다.**
+**현재 저장소에는 `team_backbones.resnet18`이 포함되어 있습니다.**
 factory는 `pretrained=True`를 받아 ImageNet pretrained weight와
 224 × 224 preprocessing metadata를 제공합니다.
 미구현 모듈로 학습을 실행하면 모델 추가 방법을 안내하는 오류를 내며 Dummy로 대체하지 않습니다.

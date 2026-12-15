@@ -4,11 +4,11 @@ CUDA 서버에서 후속 실험에 필요한 A·B 모델 9종을 새로 학습�
 
 ## 0. 코드·환경 준비
 
-처음 받는 경우 README의 clone 명령을 사용합니다. 이미 저장소가 있다면 로컬 변경을 먼저 확인한 뒤 다음과 같이 업데이트합니다. 기존 변경을 강제로 지우거나 덮어쓰지 마세요.
+처음 받는 경우 [RUNNING.md](RUNNING.md)의 clone 명령을 사용합니다. 이미 저장소가 있다면 로컬 변경을 먼저 확인한 뒤 다음과 같이 업데이트합니다. 기존 변경을 강제로 지우거나 덮어쓰지 마세요.
 
 ```bash
 git status --short
-git switch ai-detection-followup
+git switch main
 git pull --ff-only
 git rev-parse HEAD
 ```

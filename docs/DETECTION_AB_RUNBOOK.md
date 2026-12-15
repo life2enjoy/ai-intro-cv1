@@ -56,14 +56,14 @@ C는 `train` 뒤에 자동 실행되지 않으므로 두 사람 모두 7단계 `
 ## 1. 저장소와 실행 환경 준비
 
 GitHub 접근 권한이 있는 계정으로 clone하고, **이후 명령은 저장소 루트에서 Bash로 실행**합니다.
-이미 clone했다면 해당 저장소의 `ai-detection-abcd` 브랜치에서 시작합니다.
+이미 clone했다면 해당 저장소의 `main` 브랜치에서 시작합니다.
 
 ```bash
-git clone --branch ai-detection-abcd https://github.com/life2enjoy/ai-intro-cv1.git
+git clone https://github.com/life2enjoy/ai-intro-cv1.git
 cd ai-intro-cv1
 ```
 
-이미 clone한 작업 폴더에서는 `ai-detection-abcd` 브랜치에서 `git pull --ff-only`로 업데이트하세요.
+이미 clone한 작업 폴더에서는 `main` 브랜치에서 `git pull --ff-only`로 업데이트하세요.
 전처리 데이터 약 249 MB도 함께 내려받습니다. A/B가 동일한 커밋을 사용하는지 확인하세요.
 
 환경은 **Python 3.11 / PyTorch 2.3.1 / torchvision 0.18.1 / NumPy 1.24.4**입니다.
